@@ -1520,3 +1520,307 @@ func TestDay3SummaryHeader(t *testing.T) {
 		t.Fatalf("cached day 3 summary missing cache marker:\n%s", cachedOut)
 	}
 }
+
+func TestSubmitOpenCodeGating(t *testing.T) {
+	lookup := func(values map[string]string) func(string) string {
+		return func(key string) string { return values[key] }
+	}
+
+	if !openCodeEnvFrom(lookup(map[string]string{aocOpenCodeEnv: "1"})) {
+		t.Fatal("OPENCODE=1 should enable submit")
+	}
+	if !openCodeEnvFrom(lookup(map[string]string{aocOpenCodeIDEnv: "ses_test"})) {
+		t.Fatal("an OpenCode session id should enable submit")
+	}
+	for _, values := range []map[string]string{
+		{},
+		{aocOpenCodeEnv: "0"},
+		{aocOpenCodeEnv: "yes"},
+		{aocOpenCodeIDEnv: "   "},
+	} {
+		if openCodeEnvFrom(lookup(values)) {
+			t.Fatalf("environment %v should not enable submit", values)
+		}
+	}
+}
+
+func TestSubmitDayArgValidation(t *testing.T) {
+	valid := map[string]int{
+		"1":    1,
+		"7":    7,
+		"25":   25,
+		" 12 ": 12,
+		"007":  7,
+	}
+	for raw, want := range valid {
+		day, refresh, help, err := parseSubmitArgs([]string{raw})
+		if err != nil || help || refresh {
+			t.Fatalf("day %q should be accepted: %v", raw, err)
+		}
+		if day != want {
+			t.Fatalf("day %q parsed as %d, want %d", raw, day, want)
+		}
+	}
+	for _, raw := range []string{"", "  ", "0", "-1", "+3", "26", "100", "abc", "1.5", "1 2"} {
+		if day, _, _, err := parseSubmitArgs([]string{raw}); err == nil {
+			t.Fatalf("day %q should be rejected, got %d", raw, day)
+		}
+	}
+	if _, _, help, err := parseSubmitArgs([]string{"--help"}); err != nil || !help {
+		t.Fatal("--help should show submit usage")
+	}
+	if _, refresh, _, err := parseSubmitArgs([]string{"--refresh", "3"}); err != nil || !refresh {
+		t.Fatal("--refresh should be accepted")
+	}
+}
+
+func TestSubmitAnswerFormatsRequest(t *testing.T) {
+	var gotMethod, gotPath, gotCookie, gotAgent, gotContentType, gotLevel, gotAnswer string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotMethod = r.Method
+		gotPath = r.URL.Path
+		gotCookie = r.Header.Get("Cookie")
+		gotAgent = r.Header.Get("User-Agent")
+		gotContentType = r.Header.Get("Content-Type")
+		_ = r.ParseForm()
+		gotLevel = r.PostFormValue("level")
+		gotAnswer = r.PostFormValue("answer")
+		_, _ = w.Write([]byte("<p>That's the right answer!</p>"))
+	}))
+	defer server.Close()
+
+	opts := submitOptions{
+		Cookie:  "test-session",
+		Client:  server.Client(),
+		BaseURL: server.URL,
+		Day:     2,
+	}
+	status, err := submitAnswer(context.Background(), opts.Client, opts.endpoint(), opts.Cookie, 2, "3362")
+	if err != nil {
+		t.Fatalf("submission failed: %v", err)
+	}
+	if status != submitCorrect {
+		t.Fatalf("status = %d, want correct", status)
+	}
+	if gotMethod != http.MethodPost {
+		t.Fatalf("method = %q, want POST", gotMethod)
+	}
+	if gotPath != "/2026/day/2/answer" {
+		t.Fatalf("path = %q, want /2026/day/2/answer", gotPath)
+	}
+	if gotCookie != "session=test-session" {
+		t.Fatal("request did not send the session cookie")
+	}
+	if gotAgent != aocSubmitAgent {
+		t.Fatalf("User-Agent = %q, want a clear app agent", gotAgent)
+	}
+	if gotContentType != "application/x-www-form-urlencoded" {
+		t.Fatalf("Content-Type = %q", gotContentType)
+	}
+	if gotLevel != "2" || gotAnswer != "3362" {
+		t.Fatalf("form level=%q answer=%q, want 2 and 3362", gotLevel, gotAnswer)
+	}
+}
+
+func TestSubmitResponseClassification(t *testing.T) {
+	cases := []struct {
+		name string
+		body string
+		want submitStatus
+	}{
+		{"correct", "<p>That's the right answer!</p>", submitCorrect},
+		{"correct entity", "<p>That&#39;s the right answer!</p>", submitCorrect},
+		{"wrong", "<p>That's not the right answer.</p>", submitWrong},
+		{"already solved", "<p>You've already solved part 1, you got the right answer first time!</p>", submitAlreadySolved},
+		{"too soon", "<p>You gave an answer too recently; you have to wait 59s.</p>", submitTooSoon},
+		{"not logged in", "<p>You don't seem to be logged in; please log in.</p>", submitNotLoggedIn},
+		{"locked", "<p>You need to finish part 1 first.</p>", submitLocked},
+		{"unavailable", "<p>This puzzle is not unlocked yet.</p>", submitUnavailable},
+		{"unknown", "<p>Something else happened.</p>", submitUnknown},
+	}
+	for _, tc := range cases {
+		if got := classifySubmitResponse([]byte(tc.body)); got != tc.want {
+			t.Fatalf("%s: status = %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestSubmitNon200DoesNotLeak(t *testing.T) {
+	const cookie = "super-secret-cookie"
+	const bodySecret = "denied body secret"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, bodySecret, http.StatusForbidden)
+	}))
+	defer server.Close()
+
+	endpoint := server.URL + "/2026/day/1/answer"
+	_, err := submitAnswer(context.Background(), server.Client(), endpoint, cookie, 1, "42")
+	if err == nil {
+		t.Fatal("non-200 response should fail")
+	}
+	if !strings.Contains(err.Error(), "403") {
+		t.Fatalf("error = %q, want status code", err)
+	}
+	for _, secret := range []string{cookie, bodySecret, server.URL, "/2026/day/1/answer"} {
+		if strings.Contains(err.Error(), secret) {
+			t.Fatalf("error leaked %q: %q", secret, err)
+		}
+	}
+}
+
+func TestSubmitAnswersStopsOnWrongOrRateLimited(t *testing.T) {
+	cases := []struct {
+		name   string
+		body   string
+		status submitStatus
+	}{
+		{"wrong", "That's not the right answer.", submitWrong},
+		{"too soon", "You gave an answer too recently; you have to wait.", submitTooSoon},
+		{"not logged in", "You don't seem to be logged in.", submitNotLoggedIn},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			requests := 0
+			levels := []string{}
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				_ = r.ParseForm()
+				levels = append(levels, r.PostFormValue("level"))
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+
+			outcomes, err := submitAnswers(context.Background(), submitOptions{
+				Cookie:  "test-session",
+				Client:  server.Client(),
+				BaseURL: server.URL,
+				Day:     1,
+			}, []dayAnswer{{Level: 1, Value: "10"}, {Level: 2, Value: "20"}})
+			if err != nil {
+				t.Fatalf("submission failed: %v", err)
+			}
+			if requests != 1 {
+				t.Fatalf("requests = %d, want 1 (no retry)", requests)
+			}
+			if len(levels) != 1 || levels[0] != "1" {
+				t.Fatalf("levels = %v, want only part 1", levels)
+			}
+			if len(outcomes) != 1 || outcomes[0].Status != tc.status {
+				t.Fatalf("outcomes = %v, want one %d outcome", outcomes, tc.status)
+			}
+		})
+	}
+}
+
+func TestSubmitAnswersContinuesAfterAlreadySolved(t *testing.T) {
+	requests := 0
+	level := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_ = r.ParseForm()
+		level = r.PostFormValue("level")
+		if level == "1" {
+			_, _ = w.Write([]byte("You've already solved part 1, you got the right answer first time!"))
+			return
+		}
+		_, _ = w.Write([]byte("That's the right answer!"))
+	}))
+	defer server.Close()
+
+	outcomes, err := submitAnswers(context.Background(), submitOptions{
+		Cookie:  "test-session",
+		Client:  server.Client(),
+		BaseURL: server.URL,
+		Day:     1,
+	}, []dayAnswer{{Level: 1, Value: "10"}, {Level: 2, Value: "20"}})
+	if err != nil {
+		t.Fatalf("submission failed: %v", err)
+	}
+	if requests != 2 {
+		t.Fatalf("requests = %d, want 2", requests)
+	}
+	if len(outcomes) != 2 || outcomes[0].Status != submitAlreadySolved || outcomes[1].Status != submitCorrect {
+		t.Fatalf("outcomes = %v, want already solved then correct", outcomes)
+	}
+}
+
+func TestSubmitAnswersRejectsBadInputBeforeRequest(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+	}))
+	defer server.Close()
+
+	if _, err := submitAnswers(context.Background(), submitOptions{
+		Client:  server.Client(),
+		BaseURL: server.URL,
+		Day:     1,
+	}, []dayAnswer{{Level: 1, Value: "10"}}); err == nil {
+		t.Fatal("missing cookie should fail")
+	}
+	if _, err := submitAnswers(context.Background(), submitOptions{
+		Cookie:  "test-session",
+		Client:  server.Client(),
+		BaseURL: server.URL,
+		Day:     0,
+	}, []dayAnswer{{Level: 1, Value: "10"}}); err == nil {
+		t.Fatal("invalid day should fail")
+	}
+	if _, err := submitAnswers(context.Background(), submitOptions{
+		Cookie:  "test-session",
+		Client:  server.Client(),
+		BaseURL: server.URL,
+		Day:     1,
+	}, nil); err == nil {
+		t.Fatal("missing answers should fail")
+	}
+	if requests != 0 {
+		t.Fatalf("network requests = %d, want 0", requests)
+	}
+}
+
+func TestSolveDayAnswersParts(t *testing.T) {
+	day1, err := solveDayAnswers(1, "5 5 5 3 3 7 7 7 7 2 2 2 2 2")
+	if err != nil {
+		t.Fatalf("day 1 answers failed: %v", err)
+	}
+	if len(day1) != 2 || day1[0].Level != 1 || day1[0].Value != "70" || day1[1].Level != 2 || day1[1].Value != "105" {
+		t.Fatalf("day 1 answers = %v, want part one 70 and part two 105", day1)
+	}
+
+	day2Solution, err := solveDay2("obbvb")
+	if err != nil {
+		t.Fatalf("day 2 solve failed: %v", err)
+	}
+	day2, err := solveDayAnswers(2, "obbvb")
+	if err != nil {
+		t.Fatalf("day 2 answers failed: %v", err)
+	}
+	if len(day2) != 2 || day2[0].Value != "16" || day2[1].Value != fmt.Sprint(day2Solution.PartTwo) {
+		t.Fatalf("day 2 answers = %v, want both solver parts", day2)
+	}
+
+	day3, err := solveDayAnswers(3, "#...#\n.....\n.....\n.....\n#...#")
+	if err != nil {
+		t.Fatalf("day 3 answers failed: %v", err)
+	}
+	if len(day3) != 2 || day3[0].Value != "1" || day3[1].Value != "1" {
+		t.Fatalf("day 3 answers = %v, want both parts of 1", day3)
+	}
+
+	if _, err := solveDayAnswers(4, "anything"); err == nil {
+		t.Fatal("day 4 has no solver and should fail")
+	}
+}
+
+func TestSubmitSummary(t *testing.T) {
+	out := submitSummary(1, []submitOutcome{
+		{Level: 1, Status: submitCorrect},
+		{Level: 2, Status: submitTooSoon},
+	})
+	for _, want := range []string{"day 1 submissions", "part one: correct", "part two: too soon"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("submit summary missing %q:\n%s", want, out)
+		}
+	}
+}

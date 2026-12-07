@@ -17,6 +17,7 @@ import (
 	"math"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"os/user"
@@ -80,6 +81,16 @@ const (
 	aocInputTTL     = 24 * time.Hour
 	aocInputAgent   = "aoc.sondoha.com input CLI (+https://aoc.sondoha.com)"
 	aocInputMaxBody = 4 << 20
+
+	// submit area: the CLI solves a day from the cached puzzle and input and
+	// posts each part once to AoC. It only runs inside OpenCode, stops on a
+	// wrong or rate-limited answer, and keeps response bodies out of output.
+	aocSubmitYear    = 2026
+	aocSubmitBaseURL = "https://adventofcode.com"
+	aocSubmitAgent   = "aoc.sondoha.com submit CLI (+https://aoc.sondoha.com)"
+	aocSubmitMaxBody = 2 << 20
+	aocOpenCodeEnv   = "OPENCODE"
+	aocOpenCodeIDEnv = "OPENCODE_SESSION_ID"
 )
 
 func main() {
@@ -113,6 +124,9 @@ func main() {
 			return
 		case "solve":
 			runSolve(os.Args[2:])
+			return
+		case "submit":
+			runSubmit(os.Args[2:])
 			return
 		case "wizard":
 			runWizardCommand(os.Args[2:])
@@ -193,6 +207,7 @@ func printUsage() {
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1|2|3 [--refresh]")
+	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc wizard")
 }
 
@@ -1611,6 +1626,345 @@ func loadInput(ctx context.Context, opts inputOptions) (string, bool, error) {
 	}
 	_ = writeInputCache(opts.CachePath, now, body)
 	return body, false, nil
+}
+
+// submit area: solve one cached day and post each part to Advent of Code. The
+// command is limited to OpenCode environments, submits at most once per part,
+// stops on the first wrong or rate-limited answer, and never prints a cookie,
+// a response body or a filesystem path.
+
+type dayAnswer struct {
+	Level int
+	Value string
+}
+
+type submitStatus int
+
+const (
+	submitUnknown submitStatus = iota
+	submitCorrect
+	submitAlreadySolved
+	submitWrong
+	submitTooSoon
+	submitNotLoggedIn
+	submitLocked
+	submitUnavailable
+)
+
+type submitOptions struct {
+	Cookie  string
+	Client  *http.Client
+	BaseURL string
+	Year    int
+	Day     int
+}
+
+type submitOutcome struct {
+	Level  int
+	Status submitStatus
+}
+
+// openCodeEnvFrom reports whether the process is running inside OpenCode. The
+// harness sets OPENCODE=1 and a session id; either signal is enough.
+func openCodeEnvFrom(lookupEnv func(string) string) bool {
+	if strings.TrimSpace(lookupEnv(aocOpenCodeEnv)) == "1" {
+		return true
+	}
+	return strings.TrimSpace(lookupEnv(aocOpenCodeIDEnv)) != ""
+}
+
+func dayHasSolver(day int) bool {
+	return day >= 1 && day <= 3
+}
+
+func printSubmitUsage() {
+	fmt.Println("usage: aoc submit <n> [--refresh]")
+	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2 and 3 have solvers.")
+	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
+}
+
+func parseSubmitArgs(args []string) (int, bool, bool, error) {
+	return parseDayFlags(args)
+}
+
+func runSubmit(args []string) {
+	day, refresh, help, err := parseSubmitArgs(args)
+	if help {
+		printSubmitUsage()
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printSubmitUsage()
+		os.Exit(2)
+	}
+	if !openCodeEnvFrom(os.Getenv) {
+		fmt.Fprintln(os.Stderr, "aoc submit only runs inside an OpenCode environment")
+		os.Exit(1)
+	}
+	if !dayHasSolver(day) {
+		fmt.Fprintln(os.Stderr, "only days 1, 2 and 3 have solvers")
+		os.Exit(2)
+	}
+
+	cookie, err := readSessionCookieFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file.")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	if _, _, err := loadDay(ctx, dayOptions{
+		Cookie:    cookie,
+		CachePath: dayCachePath(day),
+		Refresh:   refresh,
+		Day:       day,
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	input, _, err := loadInput(ctx, inputOptions{
+		Cookie:    cookie,
+		CachePath: inputCachePath(day),
+		Refresh:   refresh,
+		Day:       day,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	answers, err := solveDayAnswers(day, input)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	outcomes, err := submitAnswers(ctx, submitOptions{Cookie: cookie, Day: day}, answers)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Print(submitSummary(day, outcomes))
+}
+
+// solveDayAnswers returns every part that the existing solver can answer, in
+// submission order.
+func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
+	switch day {
+	case 1:
+		solution, err := solveDay1(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: strconv.FormatInt(solution.PartOne.Product, 10)},
+			{Level: 2, Value: strconv.FormatInt(solution.PartTwo.Product, 10)},
+		}, nil
+	case 2:
+		solution, err := solveDay2(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
+			{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)},
+		}, nil
+	case 3:
+		solution, err := solveDay3(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
+			{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)},
+		}, nil
+	default:
+		return nil, errors.New("no solver for this day")
+	}
+}
+
+func (o submitOptions) endpoint() string {
+	base := strings.TrimRight(o.BaseURL, "/")
+	if base == "" {
+		base = aocSubmitBaseURL
+	}
+	year := o.Year
+	if year == 0 {
+		year = aocSubmitYear
+	}
+	return fmt.Sprintf("%s/%d/day/%d/answer", base, year, o.Day)
+}
+
+// classifySubmitResponse maps an AoC answer page to a small status without
+// keeping or printing the page text.
+func classifySubmitResponse(body []byte) submitStatus {
+	text := strings.ToLower(html.UnescapeString(string(body)))
+	switch {
+	case strings.Contains(text, "not the right answer") ||
+		strings.Contains(text, "that's not the right") ||
+		strings.Contains(text, "that’s not the right"):
+		return submitWrong
+	case strings.Contains(text, "already solved") ||
+		strings.Contains(text, "already completed") ||
+		strings.Contains(text, "already got the right answer"):
+		return submitAlreadySolved
+	case strings.Contains(text, "too recently") ||
+		strings.Contains(text, "too soon") ||
+		strings.Contains(text, "have to wait") ||
+		strings.Contains(text, "rate limit") ||
+		strings.Contains(text, "too many") ||
+		strings.Contains(text, "repeated submission") ||
+		strings.Contains(text, "submitting too") ||
+		strings.Contains(text, "slow down"):
+		return submitTooSoon
+	case strings.Contains(text, "not logged in") ||
+		strings.Contains(text, "don't seem to be logged in") ||
+		strings.Contains(text, "please log in") ||
+		strings.Contains(text, "log in to"):
+		return submitNotLoggedIn
+	case strings.Contains(text, "not unlocked") ||
+		strings.Contains(text, "not available") ||
+		strings.Contains(text, "not open") ||
+		strings.Contains(text, "not yet"):
+		return submitUnavailable
+	case strings.Contains(text, "need to finish part 1") ||
+		strings.Contains(text, "need to finish the first") ||
+		strings.Contains(text, "is locked") ||
+		strings.Contains(text, "locked until"):
+		return submitLocked
+	case strings.Contains(text, "that's the right answer") ||
+		strings.Contains(text, "that’s the right answer") ||
+		strings.Contains(text, "correct answer"):
+		return submitCorrect
+	default:
+		return submitUnknown
+	}
+}
+
+// submitAnswer posts one part once. Errors stay generic so the cookie, the
+// response body and the endpoint never reach the terminal.
+func submitAnswer(ctx context.Context, client *http.Client, endpoint, cookie string, level int, answer string) (submitStatus, error) {
+	if _, err := validSessionCookie(cookie); err != nil {
+		return submitUnknown, err
+	}
+	if level != 1 && level != 2 {
+		return submitUnknown, errors.New("submission level must be 1 or 2")
+	}
+	answer = strings.TrimSpace(answer)
+	if answer == "" {
+		return submitUnknown, errors.New("submission answer is empty")
+	}
+
+	form := url.Values{}
+	form.Set("level", strconv.Itoa(level))
+	form.Set("answer", answer)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
+	if err != nil {
+		return submitUnknown, errors.New("could not build submission request")
+	}
+	req.Header.Set("User-Agent", aocSubmitAgent)
+	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Cookie", "session="+cookie)
+
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return submitUnknown, errors.New("could not reach Advent of Code")
+	}
+	defer resp.Body.Close()
+
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusTooManyRequests:
+		return submitTooSoon, nil
+	default:
+		return submitUnknown, fmt.Errorf("submission request failed: status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, aocSubmitMaxBody+1))
+	if err != nil {
+		return submitUnknown, errors.New("could not read submission response")
+	}
+	if len(body) > aocSubmitMaxBody {
+		return submitUnknown, errors.New("submission response is too large")
+	}
+	if strings.TrimSpace(string(body)) == "" {
+		return submitUnknown, errors.New("empty submission response")
+	}
+	return classifySubmitResponse(body), nil
+}
+
+// submitAnswers submits in order and stops as soon as a part is not already
+// solved or correct, so a wrong or rate-limited answer is never retried.
+func submitAnswers(ctx context.Context, opts submitOptions, answers []dayAnswer) ([]submitOutcome, error) {
+	if _, err := validSessionCookie(opts.Cookie); err != nil {
+		return nil, err
+	}
+	if opts.Day < 1 || opts.Day > aocDayCount {
+		return nil, fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
+	}
+	if len(answers) == 0 {
+		return nil, errors.New("no submission answers")
+	}
+
+	client := opts.Client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	outcomes := make([]submitOutcome, 0, len(answers))
+	for _, answer := range answers {
+		status, err := submitAnswer(ctx, client, opts.endpoint(), opts.Cookie, answer.Level, answer.Value)
+		if err != nil {
+			return outcomes, err
+		}
+		outcomes = append(outcomes, submitOutcome{Level: answer.Level, Status: status})
+		if status != submitCorrect && status != submitAlreadySolved {
+			break
+		}
+	}
+	return outcomes, nil
+}
+
+func submitSummary(day int, outcomes []submitOutcome) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day %d submissions\n", aocSubmitYear, day)
+	for _, outcome := range outcomes {
+		fmt.Fprintf(&out, "part %s: %s\n", submitPartName(outcome.Level), submitStatusText(outcome.Status))
+	}
+	return out.String()
+}
+
+func submitPartName(level int) string {
+	if level == 1 {
+		return "one"
+	}
+	return "two"
+}
+
+func submitStatusText(status submitStatus) string {
+	switch status {
+	case submitCorrect:
+		return "correct"
+	case submitAlreadySolved:
+		return "already solved"
+	case submitWrong:
+		return "wrong answer; stopped"
+	case submitTooSoon:
+		return "too soon; wait before submitting again"
+	case submitNotLoggedIn:
+		return "not signed in; check the session cookie"
+	case submitLocked:
+		return "locked; finish the earlier part first"
+	case submitUnavailable:
+		return "not available yet"
+	default:
+		return "unexpected response; stopped"
+	}
 }
 
 // noDirFS wraps an fs.FS so directory opens fail, which disables directory

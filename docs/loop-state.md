@@ -8,18 +8,18 @@
 ## Active
 
 - Status: idle
-- Last task: Day 3 Parts One and Two solver (done)
-- Commit: ba65e9a (Part One), 536e40d (loop state)
+- Last task: OpenCode-restricted submit CLI (done)
+- Commit: 3f8b390 (Day 3 Part Two)
 
 ## Goal
 
 Run aoc as a standalone Go HTTP app on a Unix socket behind Nginx at
 aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
 read-only local agent hub. Also provide stdlib-only `aoc leaderboard`,
-`aoc day`, `aoc input`, `aoc solve` and `aoc wizard` CLIs that cache the
-configured Advent of Code private leaderboard, fetch and summarize a day
-puzzle, fetch and solve both parts of a day input, and save the session cookie
-in an owner-only file.
+`aoc day`, `aoc input`, `aoc solve`, `aoc submit` and `aoc wizard` CLIs that
+cache the configured Advent of Code private leaderboard, fetch and summarize a
+day puzzle, fetch and solve both parts of a day input, submit both parts only
+inside OpenCode, and save the session cookie in an owner-only file.
 
 ## Direction
 
@@ -66,6 +66,11 @@ in an owner-only file.
 - Extended `aoc solve 3` with Part Two: treats every pair of trees as a
   potential diagonal, checks the two derived corners, and splits the diagonal
   count in half so rotated squares are counted once.
+- Added `aoc submit <n>`: validates 1-25, runs only when `OPENCODE=1` or an
+  OpenCode session id is present, reuses the cached puzzle and input, solves
+  both parts for days 1-3, posts each level once to the AoC answer endpoint,
+  and stops on wrong, too-soon, locked or signed-out responses without echoing
+  cookies, response bodies or filesystem paths.
 
 ## Standing knowledge
 
@@ -121,12 +126,16 @@ Constraints: <limits, or none>
   counts squares by row distance, so each counted side length is matched by the
   same column distance. Part Two uses tree pairs as diagonals, derives the other
   two corners, and halves the diagonal count to count every rotated square once.
+- The submit CLI is limited to OpenCode, reuses the day puzzle and input
+  caches, submits part one before part two, and never retries a wrong or
+  rate-limited answer; it treats "already solved" as success so part two can
+  still continue.
 
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve and wizard CLIs
-- main_test.go - handler, schema, leaderboard, day, input, solver and wizard tests
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit and wizard CLIs
+- main_test.go - handler, schema, leaderboard, day, input, solver, submit and wizard tests
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
@@ -138,8 +147,9 @@ Constraints: <limits, or none>
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two
   or day 3 Parts One/Two -> main.go (`input` and `solve` commands)
+- Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Save the session cookie -> main.go (`wizard` command)
-- Leaderboard, day, input, solver and wizard tests -> main_test.go
+- Leaderboard, day, input, solver, submit and wizard tests -> main_test.go
 - Change schema -> schema.sql
 
 ## Archive
