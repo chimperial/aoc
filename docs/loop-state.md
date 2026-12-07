@@ -8,7 +8,7 @@
 ## Active
 
 - Status: idle
-- Last task: Day 2 waypoint distance solver (done)
+- Last task: Day 2 Parts One and Two solver (done)
 
 ## Goal
 
@@ -56,6 +56,9 @@ in an owner-only file.
 - Added `aoc solve 2`: follows the roygbv waypoint program from red, treating a
   zero step modulo six as a full lap, ignores whitespace, rejects other
   characters, and prints the total distance.
+- Extended `aoc solve 2` with Part Two: repeatedly spends the remaining color
+  that gives the longest move from the current waypoint, and prints both the
+  original and rearranged distances.
 
 ## Standing knowledge
 
@@ -105,7 +108,8 @@ Constraints: <limits, or none>
   distinct IDs or on product overflow.
 - The day 2 solver treats the six-color waypoint sequence as repeating, uses a
   full lap for same-color instructions, ignores whitespace and rejects any
-  other character.
+  other character. Part Two greedily spends the remaining color that moves
+  furthest from the current waypoint.
 
 ### Folder map
 
@@ -121,7 +125,7 @@ Constraints: <limits, or none>
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
-- Fetch or cache a day input and solve day 1 Parts One/Two or day 2 -> main.go (`input` and `solve` commands)
+- Fetch or cache a day input and solve day 1 Parts One/Two or day 2 Parts One/Two -> main.go (`input` and `solve` commands)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver and wizard tests -> main_test.go
 - Change schema -> schema.sql

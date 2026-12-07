@@ -1298,7 +1298,7 @@ func TestInputAndDay1SummaryHeaders(t *testing.T) {
 	}
 }
 
-func TestSolveDay2Examples(t *testing.T) {
+func TestSolveDay2PartOneExamples(t *testing.T) {
 	cases := []struct {
 		program string
 		want    int64
@@ -1315,8 +1315,32 @@ func TestSolveDay2Examples(t *testing.T) {
 		if err != nil {
 			t.Fatalf("solve %q failed: %v", tc.program, err)
 		}
-		if solution.Distance != tc.want {
-			t.Fatalf("solve %q distance = %d, want %d", tc.program, solution.Distance, tc.want)
+		if solution.PartOne != tc.want {
+			t.Fatalf("solve %q part one = %d, want %d", tc.program, solution.PartOne, tc.want)
+		}
+	}
+}
+
+func TestSolveDay2PartTwoExamples(t *testing.T) {
+	cases := []struct {
+		program string
+		want    int64
+	}{
+		{"rybryb", 32},
+		{"vrvbvg", 33},
+		{"groovyyoyo", 55},
+		{"roygbvroygbvroygbv", 103},
+		{"vvvvvv", 35},
+		{"r", 6},
+		{"o", 1},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay2(tc.program)
+		if err != nil {
+			t.Fatalf("solve %q failed: %v", tc.program, err)
+		}
+		if solution.PartTwo != tc.want {
+			t.Fatalf("solve %q part two = %d, want %d", tc.program, solution.PartTwo, tc.want)
 		}
 	}
 }
@@ -1326,8 +1350,8 @@ func TestSolveDay2IgnoresWhitespace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("solve failed: %v", err)
 	}
-	if solution.Distance != 16 {
-		t.Fatalf("distance = %d, want 16", solution.Distance)
+	if solution.PartOne != 16 || solution.PartTwo != 25 {
+		t.Fatalf("parts = %d, %d, want 16, 25", solution.PartOne, solution.PartTwo)
 	}
 }
 
@@ -1340,13 +1364,13 @@ func TestSolveDay2RejectsInvalidInput(t *testing.T) {
 }
 
 func TestDay2SummaryHeader(t *testing.T) {
-	out := day2Summary(day2Solution{Distance: 3362}, false)
-	for _, want := range []string{"day 2 solution", "distance: 3362"} {
+	out := day2Summary(day2Solution{PartOne: 3362, PartTwo: 32}, false)
+	for _, want := range []string{"day 2 solution", "part one distance: 3362", "part two distance: 32"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("day 2 summary missing %q:\n%s", want, out)
 		}
 	}
-	if cachedOut := day2Summary(day2Solution{Distance: 3362}, true); !strings.Contains(cachedOut, "(cached)") {
+	if cachedOut := day2Summary(day2Solution{PartOne: 3362, PartTwo: 32}, true); !strings.Contains(cachedOut, "(cached)") {
 		t.Fatalf("cached day 2 summary missing cache marker:\n%s", cachedOut)
 	}
 }

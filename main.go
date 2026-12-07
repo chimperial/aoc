@@ -1114,7 +1114,8 @@ type day1Solution struct {
 const day2Colors = "roygbv"
 
 type day2Solution struct {
-	Distance int64
+	PartOne int64
+	PartTwo int64
 }
 
 type idCount struct {
@@ -1130,7 +1131,7 @@ func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1|2 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs) or day 2 (total waypoint distance).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs) or day 2 (original and rearranged waypoint distance).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1259,7 +1260,8 @@ func day2Summary(solution day2Solution, cached bool) string {
 	if cached {
 		out.WriteString("(cached)\n")
 	}
-	fmt.Fprintf(&out, "distance: %d\n", solution.Distance)
+	fmt.Fprintf(&out, "part one distance: %d\n", solution.PartOne)
+	fmt.Fprintf(&out, "part two distance: %d\n", solution.PartTwo)
 	return out.String()
 }
 
@@ -1336,30 +1338,61 @@ func day1PartFromRanked(items []idCount) (day1Part, error) {
 	return part, nil
 }
 
-// solveDay2 follows the waypoint program starting on red. Each instruction
-// moves to the next waypoint of that color, so a distance of 0 mod 6 means a
-// full lap. Whitespace is ignored; any other character outside roygbv fails.
+// solveDay2 follows the waypoint program starting on red. Part One keeps the
+// original instruction order. Part Two greedily uses the remaining color that
+// moves furthest from the current waypoint. A step of 0 mod 6 is a full lap.
+// Whitespace is ignored; any other character outside roygbv fails.
 func solveDay2(text string) (day2Solution, error) {
 	program := strings.Join(strings.Fields(text), "")
 	if program == "" {
 		return day2Solution{}, errors.New("day 2 input is empty")
 	}
 
+	var counts [len(day2Colors)]int
 	position := 0
-	var distance int64
+	var partOne int64
 	for _, color := range program {
 		target := strings.IndexRune(day2Colors, color)
 		if target < 0 {
 			return day2Solution{}, errors.New("day 2 input must contain only r, o, y, g, b and v")
 		}
-		step := target - position
-		if step <= 0 {
-			step += len(day2Colors)
-		}
-		distance += int64(step)
+		step := day2Step(target, position)
+		partOne += int64(step)
 		position = target
+		counts[target]++
 	}
-	return day2Solution{Distance: distance}, nil
+
+	position = 0
+	remaining := len(program)
+	var partTwo int64
+	for remaining > 0 {
+		bestTarget := -1
+		bestStep := 0
+		for target := range counts {
+			if counts[target] == 0 {
+				continue
+			}
+			if step := day2Step(target, position); step > bestStep {
+				bestTarget = target
+				bestStep = step
+			}
+		}
+		partTwo += int64(bestStep)
+		position = bestTarget
+		counts[bestTarget]--
+		remaining--
+	}
+	return day2Solution{PartOne: partOne, PartTwo: partTwo}, nil
+}
+
+// day2Step returns the distance from position to the next target waypoint,
+// where a same-color instruction means a full lap.
+func day2Step(target, position int) int {
+	step := target - position
+	if step <= 0 {
+		step += len(day2Colors)
+	}
+	return step
 }
 
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
