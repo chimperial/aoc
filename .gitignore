@@ -1,0 +1,36 @@
+# built binaries
+/aoc
+*.exe
+*.test
+*.out
+
+# sockets, databases, backups
+app.sock
+*.sock
+data.db
+data.db-shm
+data.db-wal
+*.db
+*.db-shm
+*.db-wal
+*.bak
+*.bak.*
+.backup-config
+.backup-config.json
+backup-config.json
+.backup.json
+.backups
+.backup
+.gbase-backup
+.gbase-backup.json
+backup.config
+
+# logs, temp, review output
+*.log
+.tmp/
+docs/agent-hub/reviews/
+
+# external image libraries / vendored media caches
+node_modules/
+vendor/image/
+third_party/images/

@@ -1,0 +1,77 @@
+aoc local agent hub
+domain: aoc.sondoha.com
+index: index.txt
+archive: archive.txt
+loop: docs/loop-state.md
+review: scripts/review.sh
+policy: read-only status, no dispatch
+
+## Roles
+
+- Human owner: operator
+- Agent: coding agent
+
+## Active
+
+status: idle
+last task: none (done)
+owner: operator
+
+## Direction
+
+- Open items: None.
+
+## Recent memory
+
+- Scaffolded by gbase create.
+
+## Standing knowledge
+
+### Working style
+
+- Keep changes small, focused and stdlib-only.
+
+### Prompt contract
+
+Goal: <one sentence>
+Done when:
+- <checkable outcome>
+Files: <paths>
+Constraints: <limits, or none>
+
+### Rules
+
+- Keep the app stdlib-only and Go 1.22 compatible.
+- Never copy secrets, cookies, private paths or other apps' names into code, docs, logs or output.
+- Keep the local hub read-only and under the 25 KB index limit; it must not dispatch work.
+- Organize code by named feature area and keep the task-to-location table current.
+- Deploy stops and restarts only this app's own listeners or service and can never affect other apps, including gbase.
+
+### Constraints
+
+- Never print or leak a registered filesystem path.
+- AGENTS.md owns commands, folder map, task-to-location table, prompt contract and rules; loop-state owns active status, decisions and binding constraints.
+
+### Current decisions
+
+- The local agent hub is read-only and derived from tracked docs.
+- Deploy isolation is binding for every app deploy.
+
+### Folder map
+
+- AGENTS.md (guide), main.go (app/health/hub), static/ (ui), schema.sql (data)
+- scripts/test.sh (verify), scripts/review.sh (review), install/*.sh (install)
+- docs/loop-state.md (active), docs/agent-hub/archive.txt (older memory)
+
+### Task → location table
+
+- app/routes/health -> main.go
+- ui -> static/
+- data -> schema.sql
+- verify/review/install -> scripts/, install/
+- state/memory -> docs/loop-state.md, docs/agent-hub/archive.txt
+
+## Archive
+
+archive: archive.txt
+Older history lives in that file.

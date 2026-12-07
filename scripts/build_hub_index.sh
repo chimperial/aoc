@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Regenerate the local agent-hub index and archive from tracked docs.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+mkdir -p docs/agent-hub
+INDEX="docs/agent-hub/index.txt"
+ARCHIVE="docs/agent-hub/archive.txt"
+APP_NAME="aoc"
+APP_DOMAIN="aoc.sondoha.com"
+{
+  printf '%s local agent hub\n' "$APP_NAME"
+  printf 'domain: %s\n' "$APP_DOMAIN"
+  printf 'index: index.txt\n'
+  printf 'archive: archive.txt\n'
+  printf 'loop: docs/loop-state.md\n'
+  printf 'review: scripts/review.sh\n'
+  printf 'policy: read-only status, no dispatch\n'
+  printf '\n## Roles\n\n'
+  printf -- '- Human owner: operator\n- Agent: coding agent\n'
+  printf '\n## Active\n\n'
+  printf 'status: idle\nlast task: none (done)\nowner: operator\n'
+  printf '\n## Direction\n\n'
+  printf -- '- Open items: None.\n'
+  printf '\n## Recent memory\n\n'
+  printf -- '- Scaffolded by gbase create.\n'
+  printf '\n## Standing knowledge\n\n'
+  printf '### Working style\n\n- Keep changes small, focused and stdlib-only.\n\n'
+  printf '### Prompt contract\n\nGoal: <one sentence>\nDone when:\n- <checkable outcome>\nFiles: <paths>\nConstraints: <limits, or none>\n\n'
+  printf '### Rules\n\n- Keep the app stdlib-only and Go 1.22 compatible.\n- Never copy secrets, cookies or private paths into code, docs or logs.\n- Keep the local hub read-only; it must not dispatch work.\n\n'
+  printf '### Constraints\n\n- Never print or leak a registered filesystem path.\n\n'
+  printf '### Current decisions\n\n- The local agent hub is read-only and derived from tracked docs.\n\n'
+  printf '### Folder map\n\n- main.go, docs/loop-state.md, scripts/review.sh\n\n'
+  printf '### Task → location table\n\n- Add route or handler -> main.go\n'
+  printf '\n## Archive\n\n'
+  printf 'archive: archive.txt\nOlder history lives in that file.\n'
+  if [ -d docs/agent-hub/reviews ]; then
+    for f in docs/agent-hub/reviews/*.txt; do
+      [ -e "$f" ] || continue
+      printf 'review: review/%s\n' "$(basename "$f")"
+    done
+  fi
+  printf '\n## Loop state snapshot\n\n'
+  sed 's# at GET /agent-hub/##' docs/loop-state.md
+} > "$INDEX"
+{
+  printf '# Hub archive\n\nGenerated from tracked docs. Nothing was deleted.\n\n'
+  printf '## Older goals\n\nRun %s as a standalone Go HTTP app.\n\n' "$APP_NAME"
+  printf '## Older recent memory\n\n- Scaffolded by gbase create.\n\n'
+  printf '## Folder map\n\n- AGENTS.md - operating rules\n- main.go - Unix socket server and read-only agent hub\n\n'
+  printf '## Task → location table\n\n- Add route or handler -> main.go\n\n'
+  printf '## Loop state snapshot\n\n'
+  cat docs/loop-state.md
+} > "$ARCHIVE"

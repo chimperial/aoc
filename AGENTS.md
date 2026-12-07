@@ -1,0 +1,90 @@
+# AGENTS.md — aoc
+
+## What this is
+
+Standalone Go 1.22 app for aoc.sondoha.com behind Nginx on a Unix socket. It
+serves the embedded static/ folder at / (index.html at the root address), GET
+/healthz, a read-only local agent hub at GET /agent-hub/, and an embedded
+schema.sql.
+
+## Roles
+
+- Human owner: operator
+- Agent: coding agent
+- Reviewer: local review script
+
+## Folder map
+
+- AGENTS.md — commands, folder map, task-to-location table, prompt contract, rules
+- docs/loop-state.md — active status, decisions, binding constraints
+- docs/agent-hub/archive.txt — older memory; served index stays under 25 KB
+- main.go — `app`, `hub`, `health` areas: Unix socket server, /healthz, read-only agent hub
+- static/ — `ui` area: embedded static files served at /
+- schema.sql — `data` area: embedded additive SQLite schema
+- main_test.go — `verify` area: handler and schema tests
+- scripts/test.sh — `verify` area: tests, build and health check with PASS/FAIL
+- scripts/review.sh — `review` area: review snapshot with Done-when, summary, scope and owner decisions
+- scripts/build_hub_index.sh — `hub` area: regenerate docs/agent-hub/index.txt and archive.txt
+- scripts/commit.sh — `release` area: commit and optional push, print short hash
+- install/install_domain.sh, install/setup_git.sh, install/deploy.sh, install/install.sh, install/agent_hub.sh, install/README.md — `install` area
+- docs/agent-hub/index.txt — `hub` area: served hub status
+
+## Commands
+
+- Rebuild/start/check: `go build -o aoc . && SOCK_PATH=./app.sock ./aoc & pid=$!; sleep 0.2; curl --unix-socket ./app.sock http://localhost/healthz; kill $pid`
+- Verify (tests + build + health, no deployed socket/real DB): `./scripts/test.sh`
+- Agent hub link: `./aoc agent-hub token`
+- Rotate agent hub token: `./aoc agent-hub rotate`
+- Commit: `./scripts/commit.sh "<message>"`
+- Review: `./scripts/review.sh "<label>"`
+
+## Prompt contract
+
+- The copyable development prompt is written entirely in English, including the exact closing line; chat, task reports and review text are out of scope.
+
+Goal: <one sentence>
+Done when:
+- <checkable outcome>
+Files: <paths>
+Constraints: <limits, or none>
+
+## Rules
+
+- Keep the app stdlib-only and Go 1.22 compatible.
+- Keep the Unix socket at mode 0660 and remove stale sockets on start.
+- Keep schema.sql additive and idempotent.
+- Never copy secrets, cookies, private paths or other apps' names into code, docs, logs or output.
+- Run ./install/setup_git.sh once before the first commit; it never sets git user identity or pushes.
+- Update docs/loop-state.md when a task changes behaviour; keep AGENTS.md for commands, folder map, task-to-location table, prompt contract and rules, and keep loop-state for active status, decisions and binding constraints. Neither repeats the other.
+- Run verification through ./scripts/test.sh, which runs tests, build and a health check, prints PASS/FAIL, and uses the git-ignored 0600 test database under .tmp through GBASE_TEST_DB; it must not touch the deployed socket or a real database and must fail when its database path equals data.db or the backups-registered database.
+- Keep the local hub read-only and under the 25 KB index limit; it must not dispatch work. Move older memory to docs/agent-hub/archive.txt.
+- Organize code by named feature area, and keep the task-to-location table current for each area.
+- Deploy stops and restarts only this app's own listeners or service and can never affect other apps, including gbase.
+- Keep reviews listing every Done-when item as met, not met or unverified, with a short change summary, "Out of scope" and "Needs owner decision" sections (present even when empty), and the full public URL.
+
+## Constraints
+
+- Keep the index under 25 KB without usage data.
+
+## Task → location table
+
+| Area | Where |
+| --- | --- |
+| app / routes | `main.go` |
+| health | `main.go` (`/healthz`) |
+| hub | `main.go`, `scripts/build_hub_index.sh`, `docs/agent-hub/` |
+| ui | `static/` |
+| data / schema | `schema.sql` |
+| install / deploy | `install/*.sh`, `install/README.md` |
+| verify | `scripts/test.sh`, `main_test.go` |
+| review / release | `scripts/review.sh`, `scripts/commit.sh` |
+| state / memory | `docs/loop-state.md`, `docs/agent-hub/archive.txt` |
+
+## End of task
+
+1. Run ./scripts/test.sh; it must print PASS.
+2. Update docs/loop-state.md with the task, status and commit.
+3. Commit with ./scripts/commit.sh "<message>".
+4. Run ./scripts/review.sh "<label>" and read the written report.
+5. Reply with the report path and any open items.
+`

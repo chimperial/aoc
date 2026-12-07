@@ -1,0 +1,20 @@
+# Hub archive
+
+Generated from tracked docs. Nothing was deleted.
+
+## Older goals
+
+Run aoc as a standalone Go HTTP app.
+
+## Older recent memory
+
+- Scaffolded by gbase create.
+
+## Folder map
+
+- AGENTS.md - operating rules
+- main.go - Unix socket server and read-only agent hub
+
+## Task → location table
+
+- Add route or handler -> main.go
