@@ -1521,6 +1521,75 @@ func TestDay3SummaryHeader(t *testing.T) {
 	}
 }
 
+func TestSolveDay4PartOneExamples(t *testing.T) {
+	cases := []struct {
+		name     string
+		barcodes string
+		want     int64
+	}{
+		{"puzzle example", "rgbrgbrgbr\n?rv\no??v???y\n??bg?v??\n??b?????\n???", 16},
+		{"single known color", "r", 1},
+		{"single unknown color", "?", 1},
+		{"full period", "rgbrgb", 3},
+		{"partial period", "roygbv", 6},
+		{"unknowns fill gaps", "r??b", 2},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay4(tc.barcodes)
+		if err != nil {
+			t.Fatalf("%s: solve failed: %v", tc.name, err)
+		}
+		if solution.PartOne != tc.want {
+			t.Fatalf("%s: part one instructions = %d, want %d", tc.name, solution.PartOne, tc.want)
+		}
+	}
+}
+
+func TestSolveDay4PartTwoExamples(t *testing.T) {
+	cases := []struct {
+		name     string
+		barcodes string
+		want     int64
+	}{
+		{
+			"puzzle example",
+			"rro??\n?g\n?g???\n??r?????\n??g?\n??\nyy?v?o\n???v\nb?g??\n?y??v?or\n????r?o\n??\n?????\n?r??v?r",
+			16,
+		},
+		{"single line", "rgbrgb", 3},
+		{"split period", "rgb\nrgb", 3},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay4(tc.barcodes)
+		if err != nil {
+			t.Fatalf("%s: solve failed: %v", tc.name, err)
+		}
+		if solution.PartTwo != tc.want {
+			t.Fatalf("%s: part two instructions = %d, want %d", tc.name, solution.PartTwo, tc.want)
+		}
+	}
+}
+
+func TestSolveDay4RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{"", "   \n", "rgb\n\nrgb", "rgbx", "#"} {
+		if _, err := solveDay4(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay4SummaryHeader(t *testing.T) {
+	out := day4Summary(day4Solution{PartOne: 16, PartTwo: 29}, false)
+	for _, want := range []string{"day 4 solution", "part one instructions: 16", "part two instructions: 29"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 4 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day4Summary(day4Solution{PartOne: 16, PartTwo: 29}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 4 summary missing cache marker:\n%s", cachedOut)
+	}
+}
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
@@ -1632,6 +1701,7 @@ func TestSubmitResponseClassification(t *testing.T) {
 		{"correct entity", "<p>That&#39;s the right answer!</p>", submitCorrect},
 		{"wrong", "<p>That's not the right answer.</p>", submitWrong},
 		{"already solved", "<p>You've already solved part 1, you got the right answer first time!</p>", submitAlreadySolved},
+		{"already completed level", "<p>You don't seem to be solving the right level.  Did you already complete it?</p>", submitAlreadySolved},
 		{"too soon", "<p>You gave an answer too recently; you have to wait 59s.</p>", submitTooSoon},
 		{"not logged in", "<p>You don't seem to be logged in; please log in.</p>", submitNotLoggedIn},
 		{"locked", "<p>You need to finish part 1 first.</p>", submitLocked},
@@ -1808,8 +1878,16 @@ func TestSolveDayAnswersParts(t *testing.T) {
 		t.Fatalf("day 3 answers = %v, want both parts of 1", day3)
 	}
 
-	if _, err := solveDayAnswers(4, "anything"); err == nil {
-		t.Fatal("day 4 has no solver and should fail")
+	day4, err := solveDayAnswers(4, "rgbrgbrgbr\n?rv\no??v???y\n??bg?v??\n??b?????\n???")
+	if err != nil {
+		t.Fatalf("day 4 answers failed: %v", err)
+	}
+	if len(day4) != 2 || day4[0].Level != 1 || day4[0].Value != "16" || day4[1].Level != 2 || day4[1].Value != "29" {
+		t.Fatalf("day 4 answers = %v, want part one 16 and part two 29", day4)
+	}
+
+	if _, err := solveDayAnswers(5, "anything"); err == nil {
+		t.Fatal("day 5 has no solver and should fail")
 	}
 }
 

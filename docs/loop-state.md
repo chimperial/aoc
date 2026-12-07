@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: OpenCode-restricted submit CLI (done)
-- Commit: 2ba819f (submit)
+- Last task: Day 4 barcode solvers and submission (done)
+- Commit: pending
 
 ## Goal
 
@@ -68,9 +68,16 @@ inside OpenCode, and save the session cookie in an owner-only file.
   count in half so rotated squares are counted once.
 - Added `aoc submit <n>`: validates 1-25, runs only when `OPENCODE=1` or an
   OpenCode session id is present, reuses the cached puzzle and input, solves
-  both parts for days 1-3, posts each level once to the AoC answer endpoint,
+  both parts for days 1-4, posts each level once to the AoC answer endpoint,
   and stops with a non-zero exit on wrong, too-soon, locked or signed-out
   responses without echoing cookies, response bodies or filesystem paths.
+- Added `aoc solve 4` Part One: validates barcodes of six colors and `?`, and
+  sums the shortest instruction period per line, where known colors sharing a
+  residue modulo the period must agree.
+- Extended `aoc solve 4` with Part Two: removes the line breaks and finds the
+  shortest instruction period for the single giant barcode.
+- Extended `aoc submit` to day 4 and classified the "already complete" level
+  response as already solved, so a rerun continues to the next part.
 
 ## Standing knowledge
 
@@ -130,6 +137,10 @@ Constraints: <limits, or none>
   caches, submits part one before part two, and never retries a wrong or
   rate-limited answer; it treats "already solved" as success so part two can
   still continue, and a stopped run exits non-zero.
+- The day 4 solver treats a barcode's instruction period as the smallest k
+  where every known color at positions sharing a residue modulo k agrees;
+  Part One sums that period per line and Part Two first removes all line
+  breaks and solves the single giant barcode.
 
 ### Folder map
 
@@ -145,8 +156,9 @@ Constraints: <limits, or none>
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
-- Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two
-  or day 3 Parts One/Two -> main.go (`input` and `solve` commands)
+- Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
+  day 3 Parts One/Two or day 4 Parts One/Two -> main.go (`input` and `solve`
+  commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver, submit and wizard tests -> main_test.go

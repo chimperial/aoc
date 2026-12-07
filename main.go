@@ -74,7 +74,7 @@ const (
 	aocDayMaxBody = 2 << 20
 
 	// input area: the CLI fetches one AoC puzzle input and caches it in an
-	// owner-only file. The day 1 and day 2 solvers read that input.
+	// owner-only file. The day solvers read that input.
 	aocInputYear    = 2026
 	aocInputCount   = 25
 	aocInputBaseURL = "https://adventofcode.com"
@@ -1138,6 +1138,11 @@ type day3Solution struct {
 	PartTwo int64
 }
 
+type day4Solution struct {
+	PartOne int64
+	PartTwo int64
+}
+
 type idCount struct {
 	ID    int64
 	Count int
@@ -1149,9 +1154,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance) or day 3 (axis-aligned and rotated tree-corner squares).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares) or day 4 (shortest barcode printer instructions per line and for the whole document).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1196,8 +1201,8 @@ func runInputCommand(args []string, solveOnly bool) {
 		printInputUsage()
 		os.Exit(2)
 	}
-	if solve && day != 1 && day != 2 && day != 3 {
-		fmt.Fprintln(os.Stderr, "only days 1, 2 and 3 have solvers")
+	if solve && day != 1 && day != 2 && day != 3 && day != 4 {
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3 and 4 have solvers")
 		os.Exit(2)
 	}
 
@@ -1247,6 +1252,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day3Summary(solution, cached))
+	case 4:
+		solution, err := solveDay4(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day4Summary(solution, cached))
 	}
 }
 
@@ -1300,6 +1312,17 @@ func day3Summary(solution day3Solution, cached bool) string {
 	}
 	fmt.Fprintf(&out, "part one squares: %d\n", solution.PartOne)
 	fmt.Fprintf(&out, "part two squares: %d\n", solution.PartTwo)
+	return out.String()
+}
+
+func day4Summary(solution day4Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 4 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one instructions: %d\n", solution.PartOne)
+	fmt.Fprintf(&out, "part two instructions: %d\n", solution.PartTwo)
 	return out.String()
 }
 
@@ -1514,6 +1537,77 @@ func solveDay3(text string) (day3Solution, error) {
 	return day3Solution{PartOne: partOne, PartTwo: diagonals / 2}, nil
 }
 
+// day4Colors is the set of barcode colors; '?' marks an illegible position.
+const day4Colors = "roygbv"
+
+// solveDay4 finds the shortest printer instruction sequence for every barcode.
+// An instruction sequence of length k reproduces a known color at position i
+// only when every known position sharing the residue i mod k agrees, so Part
+// One tries the shortest period that satisfies all known positions per line.
+// Part Two removes the line breaks first, treating the whole document as one
+// very long barcode.
+func solveDay4(text string) (day4Solution, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return day4Solution{}, errors.New("day 4 input is empty")
+	}
+	lines := strings.Split(text, "\n")
+	var partOne int64
+	var combined strings.Builder
+	for _, line := range lines {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			return day4Solution{}, errors.New("day 4 input has an empty barcode")
+		}
+		instructions, err := day4Instructions(line)
+		if err != nil {
+			return day4Solution{}, err
+		}
+		partOne += int64(instructions)
+		combined.WriteString(line)
+	}
+	partTwo, err := day4Instructions(combined.String())
+	if err != nil {
+		return day4Solution{}, err
+	}
+	return day4Solution{PartOne: partOne, PartTwo: int64(partTwo)}, nil
+}
+
+// day4Instructions returns the smallest period whose known positions never
+// disagree and rejects any character outside the six colors and '?'.
+func day4Instructions(barcode string) (int, error) {
+	for i := 0; i < len(barcode); i++ {
+		if barcode[i] != '?' && strings.IndexByte(day4Colors, barcode[i]) < 0 {
+			return 0, errors.New("day 4 input must contain only r, o, y, g, b, v and ?")
+		}
+	}
+	seen := make([]byte, len(barcode))
+	generation := make([]int, len(barcode))
+	for period := 1; period <= len(barcode); period++ {
+		ok := true
+		for i := 0; i < len(barcode); i++ {
+			color := barcode[i]
+			if color == '?' {
+				continue
+			}
+			slot := i % period
+			if generation[slot] != period {
+				generation[slot] = period
+				seen[slot] = color
+				continue
+			}
+			if seen[slot] != color {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			return period, nil
+		}
+	}
+	return 0, errors.New("day 4 barcode has no valid instruction sequence")
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -1674,13 +1768,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 3
+	return day >= 1 && day <= 4
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2 and 3 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3 and 4 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1704,7 +1798,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2 and 3 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3 and 4 have solvers")
 		os.Exit(2)
 	}
 
@@ -1784,6 +1878,15 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
 			{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)},
 		}, nil
+	case 4:
+		solution, err := solveDay4(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
+			{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)},
+		}, nil
 	default:
 		return nil, errors.New("no solver for this day")
 	}
@@ -1811,8 +1914,9 @@ func classifySubmitResponse(body []byte) submitStatus {
 		strings.Contains(text, "that’s not the right"):
 		return submitWrong
 	case strings.Contains(text, "already solved") ||
-		strings.Contains(text, "already completed") ||
-		strings.Contains(text, "already got the right answer"):
+		strings.Contains(text, "already complet") ||
+		strings.Contains(text, "already got the right answer") ||
+		strings.Contains(text, "solving the right level"):
 		return submitAlreadySolved
 	case strings.Contains(text, "too recently") ||
 		strings.Contains(text, "too soon") ||
