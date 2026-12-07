@@ -2124,3 +2124,249 @@ func TestSubmitOutcomesSucceeded(t *testing.T) {
 		}
 	}
 }
+
+func TestDailyUnlockCalendar(t *testing.T) {
+	est := time.FixedZone("EST", -5*60*60)
+	beforeDay8 := time.Date(2026, time.December, 8, 0, 0, 0, 0, est).Add(-time.Second)
+	day8 := time.Date(2026, time.December, 8, 0, 0, 0, 0, est)
+
+	if aocDayAvailable(beforeDay8, 2026, 8) {
+		t.Fatal("day 8 should not be available one second before its Eastern unlock")
+	}
+	if !aocDayAvailable(day8, 2026, 8) {
+		t.Fatal("day 8 should be available at its Eastern unlock")
+	}
+	if !aocDayAvailable(day8, 2026, 7) {
+		t.Fatal("day 7 should already be available")
+	}
+	if day := latestAocDay(beforeDay8, 2026, aocDailyFirstDay, aocDayCount); day != 0 {
+		t.Fatalf("latest day before day 8 = %d, want none", day)
+	}
+	if day := latestAocDay(day8, 2026, aocDailyFirstDay, aocDayCount); day != 8 {
+		t.Fatalf("latest day at day 8 unlock = %d, want 8", day)
+	}
+	day10 := time.Date(2026, time.December, 10, 12, 0, 0, 0, est)
+	if day := latestAocDay(day10, 2026, aocDailyFirstDay, aocDayCount); day != 10 {
+		t.Fatalf("latest day on December 10 = %d, want 10", day)
+	}
+}
+
+func TestDailyPlanStartsAtDayEight(t *testing.T) {
+	est := time.FixedZone("EST", -5*60*60)
+	at := func(day, hour int) time.Time {
+		return time.Date(2026, time.December, day, hour, 0, 0, 0, est)
+	}
+	cases := []struct {
+		name string
+		now  time.Time
+		st   dailyState
+		want int
+		ok   bool
+	}{
+		{"before day 8", at(7, 12), dailyState{}, 0, false},
+		{"day 8 unlock", at(8, 0), dailyState{}, 8, true},
+		{"day 8 already done", at(8, 12), dailyState{LastDay: 8}, 0, false},
+		{"day 9 next", at(9, 12), dailyState{LastDay: 8}, 9, true},
+		{"day 8 catch up", at(10, 12), dailyState{LastDay: 7}, 8, true},
+		{"same-day retry blocked", at(8, 12), dailyState{LastAttemptDay: 8, AttemptDate: "2026-12-08"}, 0, false},
+		{"next-day retry", at(9, 12), dailyState{LastAttemptDay: 8, AttemptDate: "2026-12-08"}, 8, true},
+		{"season complete", at(26, 12), dailyState{LastDay: 25}, 0, false},
+	}
+	for _, tc := range cases {
+		day, _, ok := planDaily(tc.now, tc.st, 2026, aocDailyFirstDay, aocDayCount)
+		if ok != tc.ok || day != tc.want {
+			t.Fatalf("%s: day=%d ok=%t, want day=%d ok=%t", tc.name, day, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+func TestNextDailyAtNoon(t *testing.T) {
+	loc := time.FixedZone("local", 9*60*60)
+	day := func(hour, minute int) time.Time {
+		return time.Date(2026, time.December, 8, hour, minute, 0, 0, loc)
+	}
+	wantNoon := time.Date(2026, time.December, 8, 12, 0, 0, 0, loc)
+	wantNextNoon := time.Date(2026, time.December, 9, 12, 0, 0, 0, loc)
+
+	if got := nextDailyAt(day(11, 0), aocDailyHour, aocDailyMinute); !got.Equal(wantNoon) {
+		t.Fatalf("11:00 next = %v, want %v", got, wantNoon)
+	}
+	if got := nextDailyAt(day(12, 0), aocDailyHour, aocDailyMinute); !got.Equal(wantNextNoon) {
+		t.Fatalf("12:00 next = %v, want %v", got, wantNextNoon)
+	}
+	if got := nextDailyAt(day(13, 0), aocDailyHour, aocDailyMinute); !got.Equal(wantNextNoon) {
+		t.Fatalf("13:00 next = %v, want %v", got, wantNextNoon)
+	}
+}
+
+func TestDailySubmitArgs(t *testing.T) {
+	args, err := dailySubmitArgs(8)
+	if err != nil {
+		t.Fatalf("day 8 arguments failed: %v", err)
+	}
+	if len(args) != 2 || args[0] != "run" || args[1] != "./aoc submit 8" {
+		t.Fatalf("day 8 arguments = %v, want run ./aoc submit 8", args)
+	}
+	if args, err := dailySubmitArgs(25); err != nil || args[1] != "./aoc submit 25" {
+		t.Fatalf("day 25 arguments = %v, err=%v", args, err)
+	}
+	for _, day := range []int{0, 7, 26} {
+		if _, err := dailySubmitArgs(day); err == nil {
+			t.Fatalf("day %d should be rejected before day 8 or past day 25", day)
+		}
+	}
+}
+
+func TestDailySubmitDoesNotLeakOutput(t *testing.T) {
+	const secret = "secret-cookie-value"
+	const privatePath = "/private/home/owner/file"
+	var got []string
+	err := runDailySubmitWith(context.Background(), 8, func(ctx context.Context, args []string) error {
+		got = append([]string(nil), args...)
+		return fmt.Errorf("failed with %s at %s", secret, privatePath)
+	})
+	if err == nil {
+		t.Fatal("a failed command should return an error")
+	}
+	if len(got) != 2 || got[0] != "run" || got[1] != "./aoc submit 8" {
+		t.Fatalf("command arguments = %v", got)
+	}
+	for _, leak := range []string{secret, privatePath} {
+		if strings.Contains(err.Error(), leak) {
+			t.Fatalf("error leaked %q: %v", leak, err)
+		}
+	}
+}
+
+func TestDailyOnceTracksStateWithoutLeaks(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "daily.json")
+	now := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.FixedZone("EST", -5*60*60))
+
+	var calls [][]string
+	run := func(ctx context.Context, args []string) error {
+		calls = append(calls, append([]string(nil), args...))
+		return nil
+	}
+	out := &strings.Builder{}
+	if err := runDailyOnce(now, statePath, true, run, out); err != nil {
+		t.Fatalf("daily run failed: %v", err)
+	}
+	if len(calls) != 1 || calls[0][1] != "./aoc submit 8" {
+		t.Fatalf("calls = %v, want one day 8 submission", calls)
+	}
+	state := readDailyState(statePath)
+	if state.LastDay != 8 {
+		t.Fatalf("state last day = %d, want 8", state.LastDay)
+	}
+	info, err := os.Stat(statePath)
+	if err != nil {
+		t.Fatalf("state file missing: %v", err)
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("state file mode = %o, want owner-only", info.Mode().Perm())
+	}
+	for _, leak := range []string{dir, statePath, "cookie", "session"} {
+		if strings.Contains(out.String(), leak) {
+			t.Fatalf("output leaked %q: %s", leak, out.String())
+		}
+	}
+
+	if err := runDailyOnce(now, statePath, true, run, out); err != nil {
+		t.Fatalf("second daily run failed: %v", err)
+	}
+	if len(calls) != 1 {
+		t.Fatalf("calls after completed day = %d, want no duplicate", len(calls))
+	}
+
+	nextDay := now.AddDate(0, 0, 1)
+	if err := runDailyOnce(nextDay, statePath, true, run, out); err != nil {
+		t.Fatalf("next daily run failed: %v", err)
+	}
+	if len(calls) != 2 || calls[1][1] != "./aoc submit 9" {
+		t.Fatalf("calls after next day = %v, want day 9", calls)
+	}
+}
+
+func TestDailyFailureWaitsForNextDay(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "daily.json")
+	now := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.FixedZone("EST", -5*60*60))
+
+	calls := 0
+	fail := func(ctx context.Context, args []string) error {
+		calls++
+		return fmt.Errorf("failure on %s", args[1])
+	}
+	err := runDailyOnce(now, statePath, true, fail, nil)
+	if err == nil {
+		t.Fatal("a failed daily submission should return an error")
+	}
+	if strings.Contains(err.Error(), "failure on") || strings.Contains(err.Error(), dir) {
+		t.Fatalf("error leaked command output or path: %v", err)
+	}
+	state := readDailyState(statePath)
+	if state.LastDay != 0 || state.LastAttemptDay != 8 || state.AttemptDate != "2026-12-08" {
+		t.Fatalf("state after failure = %+v, want an attempt but no completed day", state)
+	}
+	if err := runDailyOnce(now, statePath, true, fail, nil); err != nil {
+		t.Fatalf("same-day repeat failed: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("same-day calls = %d, want no duplicate attempt", calls)
+	}
+	if err := runDailyOnce(now.AddDate(0, 0, 1), statePath, true, fail, nil); err == nil {
+		t.Fatal("next-day retry should fail again")
+	}
+	if calls != 2 {
+		t.Fatalf("next-day calls = %d, want one retry", calls)
+	}
+}
+
+func TestDailyStateErrorDoesNotLeakPath(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, "state-as-directory")
+	if err := os.MkdirAll(statePath, 0700); err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+	now := time.Date(2026, time.December, 8, 12, 0, 0, 0, time.FixedZone("EST", -5*60*60))
+	called := false
+	err := runDailyOnce(now, statePath, true, func(ctx context.Context, args []string) error {
+		called = true
+		return nil
+	}, nil)
+	if err == nil {
+		t.Fatal("a state write failure should return an error")
+	}
+	if called {
+		t.Fatal("the command should not run when state cannot be saved")
+	}
+	for _, leak := range []string{dir, statePath, "state-as-directory"} {
+		if strings.Contains(err.Error(), leak) {
+			t.Fatalf("error leaked %q: %v", leak, err)
+		}
+	}
+}
+
+func TestParseDailyArgs(t *testing.T) {
+	cases := []struct {
+		args []string
+		run  bool
+		wait bool
+		help bool
+		ok   bool
+	}{
+		{nil, false, false, false, true},
+		{[]string{"--run"}, true, false, false, true},
+		{[]string{"--wait"}, false, true, false, true},
+		{[]string{"--run", "--wait"}, true, true, false, true},
+		{[]string{"--help"}, false, false, true, true},
+		{[]string{"--bogus"}, false, false, false, false},
+	}
+	for _, tc := range cases {
+		run, wait, help, err := parseDailyArgs(tc.args)
+		if (err == nil) != tc.ok || run != tc.run || wait != tc.wait || help != tc.help {
+			t.Fatalf("args %v = run:%t wait:%t help:%t err:%v", tc.args, run, wait, help, err)
+		}
+	}
+}

@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
 	"os/user"
 	"path"
@@ -91,6 +92,15 @@ const (
 	aocSubmitMaxBody = 2 << 20
 	aocOpenCodeEnv   = "OPENCODE"
 	aocOpenCodeIDEnv = "OPENCODE_SESSION_ID"
+
+	// daily area: a timer-friendly check that starts at day 8, keeps a small
+	// owner-only state file and runs `opencode run "./aoc submit <day>"` once
+	// per available day. It never fetches or prints cookies or response bodies.
+	aocDailyFirstDay  = 8
+	aocDailyHour      = 12
+	aocDailyMinute    = 0
+	aocDailyTimeout   = 15 * time.Minute
+	aocDailyStateName = "daily-2026.json"
 )
 
 func main() {
@@ -127,6 +137,9 @@ func main() {
 			return
 		case "submit":
 			runSubmit(os.Args[2:])
+			return
+		case "daily":
+			runDaily(os.Args[2:])
 			return
 		case "wizard":
 			runWizardCommand(os.Args[2:])
@@ -208,6 +221,7 @@ func printUsage() {
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
+	fmt.Println("       aoc daily [--run] [--wait]")
 	fmt.Println("       aoc wizard")
 }
 
@@ -2978,6 +2992,256 @@ func submitStatusText(status submitStatus) string {
 		return "not available yet"
 	default:
 		return "unexpected response; stopped"
+	}
+}
+
+// daily area: check the Advent of Code unlock calendar and run the OpenCode
+// submit command at most once per available day. The state file is owner-only,
+// and every error is generic so paths, cookies and command output stay hidden.
+
+type dailyState struct {
+	LastDay        int    `json:"last_day"`
+	LastAttemptDay int    `json:"last_attempt_day,omitempty"`
+	AttemptDate    string `json:"attempt_date,omitempty"`
+}
+
+type dailyCommandRunner func(context.Context, []string) error
+
+func dailyStatePath() string {
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", aocDailyStateName)
+}
+
+// aocUnlockTime returns the Advent of Code 2026 unlock instant for a day. AoC
+// unlocks at midnight Eastern time, and December is on EST (UTC-5).
+func aocUnlockTime(year, day int) time.Time {
+	return time.Date(year, time.December, day, 0, 0, 0, 0, time.FixedZone("EST", -5*60*60))
+}
+
+func aocDayAvailable(now time.Time, year, day int) bool {
+	if day < 1 || day > aocDayCount {
+		return false
+	}
+	return !now.Before(aocUnlockTime(year, day))
+}
+
+func latestAocDay(now time.Time, year, first, last int) int {
+	if first < 1 {
+		first = 1
+	}
+	if last > aocDayCount {
+		last = aocDayCount
+	}
+	if last < first {
+		return 0
+	}
+	for day := last; day >= first; day-- {
+		if aocDayAvailable(now, year, day) {
+			return day
+		}
+	}
+	return 0
+}
+
+// nextDailyAt returns the next local wall-clock occurrence of hour:minute,
+// strictly after now, so a waiting timer never spins on the same instant.
+func nextDailyAt(now time.Time, hour, minute int) time.Time {
+	next := time.Date(now.Year(), now.Month(), now.Day(), hour, minute, 0, 0, now.Location())
+	if !next.After(now) {
+		next = next.AddDate(0, 0, 1)
+	}
+	return next
+}
+
+// planDaily picks the next day to submit. It starts at the configured first
+// day, never skips an unfinished day, and skips a repeated attempt on the same
+// local date so a failed run waits for the next daily trigger.
+func planDaily(now time.Time, state dailyState, year, first, last int) (day int, latest int, ok bool) {
+	latest = latestAocDay(now, year, first, last)
+	if latest == 0 {
+		return 0, 0, false
+	}
+	if first < 1 {
+		first = 1
+	}
+	done := state.LastDay
+	if done < first-1 {
+		done = first - 1
+	}
+	if done >= latest {
+		return 0, latest, false
+	}
+	target := done + 1
+	if !aocDayAvailable(now, year, target) {
+		return 0, latest, false
+	}
+	if state.LastAttemptDay == target && state.AttemptDate == now.Format("2006-01-02") {
+		return 0, latest, false
+	}
+	return target, latest, true
+}
+
+func readDailyState(statePath string) dailyState {
+	if statePath == "" {
+		return dailyState{}
+	}
+	data, err := os.ReadFile(statePath)
+	if err != nil {
+		return dailyState{}
+	}
+	var state dailyState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return dailyState{}
+	}
+	return state
+}
+
+func writeDailyState(statePath string, state dailyState) error {
+	if statePath == "" {
+		return errors.New("daily state path is empty")
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	return writeOwnerOnlyFile(statePath, data)
+}
+
+func dailySubmitArgs(day int) ([]string, error) {
+	if day < aocDailyFirstDay || day > aocDayCount {
+		return nil, errors.New("daily submission day is out of range")
+	}
+	return []string{"run", fmt.Sprintf("./aoc submit %d", day)}, nil
+}
+
+// defaultDailyCommandRunner runs the OpenCode command with both output streams
+// discarded, so a command failure cannot echo a cookie, response body or path.
+func defaultDailyCommandRunner(ctx context.Context, args []string) error {
+	if len(args) == 0 {
+		return errors.New("missing daily command")
+	}
+	binary, err := exec.LookPath("opencode")
+	if err != nil {
+		return errors.New("opencode is not available")
+	}
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Dir = appBaseDir()
+	cmd.Stdout = io.Discard
+	cmd.Stderr = io.Discard
+	return cmd.Run()
+}
+
+func runDailySubmitWith(parent context.Context, day int, run dailyCommandRunner) error {
+	args, err := dailySubmitArgs(day)
+	if err != nil {
+		return err
+	}
+	if run == nil {
+		run = defaultDailyCommandRunner
+	}
+	ctx, cancel := context.WithTimeout(parent, aocDailyTimeout)
+	defer cancel()
+	if err := run(ctx, args); err != nil {
+		return errors.New("opencode submit command failed")
+	}
+	return nil
+}
+
+// runDailyOnce performs one availability check and, when requested, one
+// submission. It returns only generic errors; the state path never appears in
+// output or in the returned error.
+func runDailyOnce(now time.Time, statePath string, doRun bool, run dailyCommandRunner, out io.Writer) error {
+	if out == nil {
+		out = io.Discard
+	}
+	state := readDailyState(statePath)
+	day, latest, ok := planDaily(now, state, aocSubmitYear, aocDailyFirstDay, aocDayCount)
+	if !ok {
+		if latest == 0 {
+			fmt.Fprintf(out, "Advent of Code %d: no day from %d is available yet\n", aocSubmitYear, aocDailyFirstDay)
+		} else {
+			fmt.Fprintf(out, "Advent of Code %d: no new day to submit; day %d is the latest available\n", aocSubmitYear, latest)
+		}
+		return nil
+	}
+	if !doRun {
+		fmt.Fprintf(out, "Advent of Code %d day %d is available; would submit\n", aocSubmitYear, day)
+		return nil
+	}
+
+	state.LastAttemptDay = day
+	state.AttemptDate = now.Format("2006-01-02")
+	if err := writeDailyState(statePath, state); err != nil {
+		return errors.New("could not save daily timer state")
+	}
+	fmt.Fprintf(out, "Advent of Code %d day %d is available; submitting\n", aocSubmitYear, day)
+	if err := runDailySubmitWith(context.Background(), day, run); err != nil {
+		return err
+	}
+	state.LastDay = day
+	if err := writeDailyState(statePath, state); err != nil {
+		return errors.New("could not save daily timer state")
+	}
+	fmt.Fprintf(out, "Advent of Code %d day %d submitted\n", aocSubmitYear, day)
+	return nil
+}
+
+func printDailyUsage() {
+	fmt.Println("usage: aoc daily [--run] [--wait]")
+	fmt.Println("Checks Advent of Code 2026 day availability from day 8.")
+	fmt.Println("With --run, runs opencode run \"./aoc submit <day>\" for the next available day.")
+	fmt.Println("With --wait, check now and then every day at 12:00 local time.")
+	fmt.Println("State is kept in an owner-only file; no cookie, response body or path is printed.")
+}
+
+func parseDailyArgs(args []string) (run, wait, help bool, err error) {
+	for _, arg := range args {
+		switch arg {
+		case "--run":
+			run = true
+		case "--wait":
+			wait = true
+		case "-h", "--help":
+			help = true
+		default:
+			return false, false, false, errors.New("invalid daily arguments")
+		}
+	}
+	return run, wait, help, nil
+}
+
+func runDaily(args []string) {
+	doRun, wait, help, err := parseDailyArgs(args)
+	if help {
+		printDailyUsage()
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printDailyUsage()
+		os.Exit(2)
+	}
+	statePath := dailyStatePath()
+
+	if !wait {
+		if err := runDailyOnce(time.Now(), statePath, doRun, nil, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+
+	// --wait makes the CLI itself the timer: check once at startup, then wait
+	// for the next local 12:00. A failed run stays generic and the loop keeps
+	// going so the next day is still attempted.
+	if err := runDailyOnce(time.Now(), statePath, doRun, nil, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+	}
+	for {
+		next := nextDailyAt(time.Now(), aocDailyHour, aocDailyMinute)
+		time.Sleep(time.Until(next))
+		if err := runDailyOnce(time.Now(), statePath, doRun, nil, os.Stdout); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+		}
 	}
 }
 

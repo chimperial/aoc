@@ -31,18 +31,19 @@ Run aoc as a standalone Go HTTP app.
 ## Active
 
 - Status: idle
-- Last task: Day 7 location-instruction solvers and submission (done)
-- Commit: d321d92 (day 7)
+- Last task: Daily timer for day 8 and later submissions (done)
+- Commit: pending
 
 ## Goal
 
 Run aoc as a standalone Go HTTP app on a Unix socket behind Nginx at
 aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
 read-only local agent hub. Also provide stdlib-only `aoc leaderboard`,
-`aoc day`, `aoc input`, `aoc solve`, `aoc submit` and `aoc wizard` CLIs that
-cache the configured Advent of Code private leaderboard, fetch and summarize a
-day puzzle, fetch and solve both parts of a day input, submit both parts only
-inside OpenCode, and save the session cookie in an owner-only file.
+`aoc day`, `aoc input`, `aoc solve`, `aoc submit`, `aoc daily` and `aoc wizard`
+CLIs that cache the configured Advent of Code private leaderboard, fetch and
+summarize a day puzzle, fetch and solve both parts of a day input, submit both
+parts only inside OpenCode, check for new days from day 8 on a daily 12:00
+timer and save the session cookie in an owner-only file.
 
 ## Direction
 
@@ -122,6 +123,11 @@ inside OpenCode, and save the session cookie in an owner-only file.
   `X`, using the same system solver because greedy propagation stalls when
   only several halfway rules together fix a location.
 - Extended `aoc submit` to day 7; both parts submitted correctly.
+- Added `aoc daily`: checks the Advent of Code 2026 unlock calendar from day
+  8, keeps an owner-only state file, runs once per available day, and with
+  `--run` invokes `opencode run "./aoc submit <day>"`; `--wait` repeats at
+  12:00 local time. Errors stay generic and command output is discarded, so
+  cookies, response bodies and filesystem paths never reach the terminal.
 
 ## Standing knowledge
 
@@ -199,12 +205,18 @@ Constraints: <limits, or none>
   modulo a large prime. A target is only reported when its value is a pivot
   that does not depend on any free variable. Part One asks for SHOVEL and Part
   Two for the location named X.
+- The daily timer starts at day 8, treats each day as available from its
+  midnight Eastern unlock, advances one day at a time from the owner-only state
+  file, and never retries a failed day on the same local date. `--wait` checks
+  once at startup and then at 12:00 local time. `--run` launches
+  `opencode run "./aoc submit <day>"` with output discarded, so secrets,
+  response bodies and filesystem paths stay hidden.
 
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit and wizard CLIs
-- main_test.go - handler, schema, leaderboard, day, input, solver, submit and wizard tests
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily and wizard CLIs
+- main_test.go - handler, schema, leaderboard, day, input, solver, submit, daily and wizard tests
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
@@ -218,8 +230,9 @@ Constraints: <limits, or none>
   day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
   One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
+- Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)
 - Save the session cookie -> main.go (`wizard` command)
-- Leaderboard, day, input, solver, submit and wizard tests -> main_test.go
+- Leaderboard, day, input, solver, submit, daily and wizard tests -> main_test.go
 - Change schema -> schema.sql
 
 ## Archive
