@@ -1710,6 +1710,81 @@ func TestDay6SummaryHeader(t *testing.T) {
 	}
 }
 
+const day7ExampleInput = `A is at 10606,13707
+B is +17,-161 from A
+C is -91,+60 from D
+E is at 10379,13888
+G is +0,-0 from H
+SHOVEL is between F and C
+F is at 9960,13817
+D is between E and B
+X is +1,+2 from SHOVEL`
+
+func TestSolveDay7Example(t *testing.T) {
+	solution, err := solveDay7(day7ExampleInput)
+	if err != nil {
+		t.Fatalf("day 7 solve failed: %v", err)
+	}
+	if solution.PartOne != "10185,13797" {
+		t.Fatalf("part one coordinates = %q, want 10185,13797", solution.PartOne)
+	}
+	if solution.PartTwo != "10186,13799" {
+		t.Fatalf("part two coordinates = %q, want 10186,13799", solution.PartTwo)
+	}
+}
+
+func TestSolveDay7SimultaneousRules(t *testing.T) {
+	solution, err := solveDay7("A is at 0,0\nB is between A and C\nC is between A and B\nSHOVEL is at 10,20\nX is at 30,40")
+	if err != nil {
+		t.Fatalf("day 7 simultaneous solve failed: %v", err)
+	}
+	if solution.PartOne != "10,20" || solution.PartTwo != "30,40" {
+		t.Fatalf("day 7 coordinates = %q and %q, want 10,20 and 30,40", solution.PartOne, solution.PartTwo)
+	}
+}
+
+func TestSolveDay7HalfCoordinate(t *testing.T) {
+	solution, err := solveDay7("A is at 0,0\nB is at 1,0\nSHOVEL is between A and B\nX is at 2,2")
+	if err != nil {
+		t.Fatalf("day 7 half solve failed: %v", err)
+	}
+	if solution.PartOne != "0.5,0" {
+		t.Fatalf("part one coordinates = %q, want 0.5,0", solution.PartOne)
+	}
+}
+
+func TestSolveDay7RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"   \n",
+		"SHOVEL",
+		"SHOVEL is at 1",
+		"SHOVEL is between A",
+		"SHOVEL is +1,+2",
+		"SHOVEL is +1,+2 from",
+		"A is at 1,2",
+		"A is at 1,2\nA is at 3,4",
+		"A is at 0,0\nB is +1,+0 from A\nA is at 2,0",
+		"SHOVEL is at 1,2\nX is +1,+0 from MISSING",
+	} {
+		if _, err := solveDay7(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay7SummaryHeader(t *testing.T) {
+	out := day7Summary(day7Solution{PartOne: "10,20", PartTwo: "30,40"}, false)
+	for _, want := range []string{"day 7 solution", "part one coordinates: 10,20", "part two coordinates: 30,40"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 7 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day7Summary(day7Solution{PartOne: "10,20", PartTwo: "30,40"}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 7 summary missing cache marker:\n%s", cachedOut)
+	}
+}
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
@@ -2006,8 +2081,16 @@ func TestSolveDayAnswersParts(t *testing.T) {
 		t.Fatalf("day 4 answers = %v, want part one 16 and part two 29", day4)
 	}
 
-	if _, err := solveDayAnswers(5, "anything"); err == nil {
-		t.Fatal("day 5 has no solver and should fail")
+	day7, err := solveDayAnswers(7, day7ExampleInput)
+	if err != nil {
+		t.Fatalf("day 7 answers failed: %v", err)
+	}
+	if len(day7) != 2 || day7[0].Value != "10185,13797" || day7[1].Value != "10186,13799" {
+		t.Fatalf("day 7 answers = %v, want SHOVEL and X coordinates", day7)
+	}
+
+	if _, err := solveDayAnswers(8, "anything"); err == nil {
+		t.Fatal("day 8 has no solver and should fail")
 	}
 }
 

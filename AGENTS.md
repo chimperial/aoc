@@ -21,7 +21,7 @@ schema.sql.
 - main.go — `app`, `hub`, `health`, `leaderboard`, `day`, `input`, `solve`, `submit`, `wizard` areas: Unix socket server, /healthz, read-only agent hub and CLIs
 - static/ — `ui` area: embedded static files served at /
 - schema.sql — `data` area: embedded additive SQLite schema
-- main_test.go — `verify` area: handler, schema and CLI tests including input caching, the Day 1, Day 2, Day 3, Day 4, Day 5 and Day 6 solvers, and the OpenCode-gated submit command
+- main_test.go — `verify` area: handler, schema and CLI tests including input caching, the Day 1, Day 2, Day 3, Day 4, Day 5, Day 6 and Day 7 solvers, and the OpenCode-gated submit command
 - scripts/test.sh — `verify` area: tests, build and health check with PASS/FAIL
 - scripts/review.sh — `review` area: review snapshot with Done-when, summary, scope and owner decisions
 - scripts/build_hub_index.sh — `hub` area: regenerate docs/agent-hub/index.txt and archive.txt
@@ -38,8 +38,8 @@ schema.sql.
 - Leaderboard: `./aoc leaderboard [--refresh]`
 - Day puzzle: `./aoc day <n> [--refresh]`
 - Day input: `./aoc input <n> [--solve] [--refresh]`
-- Solve day 1, 2, 3, 4, 5 or 6: `./aoc solve <n> [--refresh]` (Day 1 most/least frequent IDs, Day 2 original and rearranged distance, Day 3 aligned and rotated tree-corner squares, Day 4 shortest barcode printer instructions per line and across the whole document, Day 5 sums of reachable microwave values within three presses and with any number of presses, Day 6 middle light and oriented light coordinates)
-- Submit day 1, 2, 3, 4, 5 or 6: `./aoc submit <n> [--refresh]` (OpenCode only; reads the cached puzzle and input, solves both parts, and posts each part once)
+- Solve day 1, 2, 3, 4, 5, 6 or 7: `./aoc solve <n> [--refresh]` (Day 1 most/least frequent IDs, Day 2 original and rearranged distance, Day 3 aligned and rotated tree-corner squares, Day 4 shortest barcode printer instructions per line and across the whole document, Day 5 sums of reachable microwave values within three presses and with any number of presses, Day 6 middle light and oriented light coordinates, Day 7 SHOVEL and X coordinates)
+- Submit day 1, 2, 3, 4, 5, 6 or 7: `./aoc submit <n> [--refresh]` (OpenCode only; reads the cached puzzle and input, solves both parts, and posts each part once)
 - Session cookie wizard: `./aoc wizard`
 - Commit: `./scripts/commit.sh "<message>"`
 - Review: `./scripts/review.sh "<label>"`
@@ -81,7 +81,7 @@ Constraints: <limits, or none>
 | hub | `main.go`, `scripts/build_hub_index.sh`, `docs/agent-hub/` |
 | CLI / leaderboard | `main.go` (`leaderboard`), `main_test.go` |
 | CLI / day puzzle | `main.go` (`day`), `main_test.go` |
-| CLI / day input | `main.go` (`input`, `solve`, Day 1 Parts One/Two, Day 2 Parts One/Two, Day 3 Parts One/Two, Day 4 Parts One/Two, Day 5 Parts One/Two, Day 6 Parts One/Two), `main_test.go` |
+| CLI / day input | `main.go` (`input`, `solve`, Day 1 Parts One/Two, Day 2 Parts One/Two, Day 3 Parts One/Two, Day 4 Parts One/Two, Day 5 Parts One/Two, Day 6 Parts One/Two, Day 7 Parts One/Two), `main_test.go` |
 | CLI / submit | `main.go` (`submit`, OpenCode gate, AoC answer posting), `main_test.go` |
 | CLI / session wizard | `main.go` (`wizard`), `main_test.go` |
 | ui | `static/` |

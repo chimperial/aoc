@@ -1153,6 +1153,29 @@ type day6Solution struct {
 	PartTwo string
 }
 
+type day7Solution struct {
+	PartOne string
+	PartTwo string
+}
+
+// day7Point is a location scaled by two, so offset and halfway instructions
+// stay exact integers even when a midpoint lands on a half coordinate.
+type day7Point struct {
+	X int64
+	Y int64
+}
+
+// day7Rule is one location instruction. Kind 'a' is an absolute position,
+// 'r' is an offset from From, and 'b' places Name halfway between From and To.
+type day7Rule struct {
+	Kind byte
+	Name string
+	From string
+	To   string
+	X    int64
+	Y    int64
+}
+
 // day6Point is one light position. X grows right and Y grows down.
 type day6Point struct {
 	X int
@@ -1194,9 +1217,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit) or day 6 (middle light and oriented coordinates).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates) or day 7 (SHOVEL coordinates).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1242,7 +1265,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5 and 6 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
 		os.Exit(2)
 	}
 
@@ -1313,6 +1336,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day6Summary(solution, cached))
+	case 7:
+		solution, err := solveDay7(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day7Summary(solution, cached))
 	}
 }
 
@@ -1398,6 +1428,17 @@ func day6Summary(solution day6Solution, cached bool) string {
 		out.WriteString("(cached)\n")
 	}
 	fmt.Fprintf(&out, "part one middle light: %d\n", solution.PartOne)
+	fmt.Fprintf(&out, "part two coordinates: %s\n", solution.PartTwo)
+	return out.String()
+}
+
+func day7Summary(solution day7Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 7 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one coordinates: %s\n", solution.PartOne)
 	fmt.Fprintf(&out, "part two coordinates: %s\n", solution.PartTwo)
 	return out.String()
 }
@@ -2176,6 +2217,263 @@ func day6OrientedCoordinates(positions map[int64]day6Point, targets []day6Orient
 	return result, nil
 }
 
+// solveDay7 follows the location instructions, resolves both requested
+// locations and returns their coordinates. Unrelated components may stay
+// unsolved.
+func solveDay7(text string) (day7Solution, error) {
+	rules, err := parseDay7Rules(text)
+	if err != nil {
+		return day7Solution{}, err
+	}
+	positions, err := resolveDay7(rules, day7ShovelTarget, day7XTarget)
+	if err != nil {
+		return day7Solution{}, err
+	}
+	return day7Solution{
+		PartOne: formatDay7Point(positions[day7ShovelTarget]),
+		PartTwo: formatDay7Point(positions[day7XTarget]),
+	}, nil
+}
+
+// day7ShovelTarget and day7XTarget are the locations the two parts ask for.
+const (
+	day7ShovelTarget = "SHOVEL"
+	day7XTarget      = "X"
+)
+
+func parseDay7Rules(text string) ([]day7Rule, error) {
+	var rules []day7Rule
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		var rule day7Rule
+		switch {
+		case len(fields) == 4 && fields[1] == "is" && fields[2] == "at":
+			x, y, err := parseDay7Pair(fields[3])
+			if err != nil {
+				return nil, err
+			}
+			rule = day7Rule{Kind: 'a', Name: fields[0], X: x, Y: y}
+		case len(fields) == 6 && fields[1] == "is" && fields[2] == "between" && fields[4] == "and":
+			rule = day7Rule{Kind: 'b', Name: fields[0], From: fields[3], To: fields[5]}
+		case len(fields) == 5 && fields[1] == "is" && fields[3] == "from":
+			x, y, err := parseDay7Pair(fields[2])
+			if err != nil {
+				return nil, err
+			}
+			rule = day7Rule{Kind: 'r', Name: fields[0], From: fields[4], X: x, Y: y}
+		default:
+			return nil, errors.New("day 7 input has an invalid location instruction")
+		}
+		rules = append(rules, rule)
+	}
+	if len(rules) == 0 {
+		return nil, errors.New("day 7 input is empty")
+	}
+	return rules, nil
+}
+
+func parseDay7Pair(text string) (int64, int64, error) {
+	left, right, ok := strings.Cut(text, ",")
+	if !ok {
+		return 0, 0, errors.New("day 7 coordinate must use x,y")
+	}
+	x, err := strconv.ParseInt(strings.TrimSpace(left), 10, 64)
+	if err != nil {
+		return 0, 0, errors.New("day 7 coordinate must use whole numbers")
+	}
+	y, err := strconv.ParseInt(strings.TrimSpace(right), 10, 64)
+	if err != nil {
+		return 0, 0, errors.New("day 7 coordinate must use whole numbers")
+	}
+	return x, y, nil
+}
+
+// resolveDay7 solves the instructions as a linear system, because some
+// locations are only fixed by several halfway rules working together. A
+// greedy pass would stall on those, so elimination runs over the whole system.
+func resolveDay7(rules []day7Rule, targets ...string) (map[string]day7Point, error) {
+	names := day7Names(rules)
+	index := make(map[string]int, len(names))
+	for i, name := range names {
+		index[name] = i
+	}
+	n := len(names)
+	rows := make([][]uint64, 0, len(rules))
+	for _, rule := range rules {
+		row := make([]uint64, n+2)
+		switch rule.Kind {
+		case 'a':
+			row[index[rule.Name]] = 1
+			row[n] = day7ModValue(2 * rule.X)
+			row[n+1] = day7ModValue(2 * rule.Y)
+		case 'r':
+			row[index[rule.Name]] = 1
+			row[index[rule.From]] = day7Mod - 1
+			row[n] = day7ModValue(2 * rule.X)
+			row[n+1] = day7ModValue(2 * rule.Y)
+		case 'b':
+			row[index[rule.Name]] = 2
+			row[index[rule.From]] = day7Mod - 1
+			row[index[rule.To]] = day7Mod - 1
+		}
+		rows = append(rows, row)
+	}
+
+	pivotForRow := make([]int, len(rows))
+	for i := range pivotForRow {
+		pivotForRow[i] = -1
+	}
+	pivoted := make([]bool, n)
+	pivotRow := 0
+	for col := 0; col < n && pivotRow < len(rows); col++ {
+		selected := -1
+		for r := pivotRow; r < len(rows); r++ {
+			if rows[r][col] != 0 {
+				selected = r
+				break
+			}
+		}
+		if selected < 0 {
+			continue
+		}
+		rows[pivotRow], rows[selected] = rows[selected], rows[pivotRow]
+		pivot := rows[pivotRow]
+		inverse := day7ModPow(pivot[col], day7Mod-2)
+		for c := col; c < n+2; c++ {
+			pivot[c] = pivot[c] * inverse % day7Mod
+		}
+		for r := pivotRow + 1; r < len(rows); r++ {
+			factor := rows[r][col]
+			if factor == 0 {
+				continue
+			}
+			row := rows[r]
+			for c := col; c < n+2; c++ {
+				row[c] = (row[c] + day7Mod - factor*pivot[c]%day7Mod) % day7Mod
+			}
+		}
+		pivotForRow[pivotRow] = col
+		pivoted[col] = true
+		pivotRow++
+	}
+
+	for r := pivotRow; r < len(rows); r++ {
+		if rows[r][n] != 0 || rows[r][n+1] != 0 {
+			return nil, errors.New("day 7 instructions are inconsistent")
+		}
+	}
+
+	// Free variables are set to zero, which gives a particular solution. A
+	// location is only determined when its value does not depend on any free
+	// variable.
+	valuesX := make([]uint64, n)
+	valuesY := make([]uint64, n)
+	depends := make([]bool, n)
+	for r := pivotRow - 1; r >= 0; r-- {
+		col := pivotForRow[r]
+		row := rows[r]
+		x, y := row[n], row[n+1]
+		free := false
+		for c := 0; c < n; c++ {
+			if c == col || row[c] == 0 {
+				continue
+			}
+			if !pivoted[c] {
+				free = true
+				continue
+			}
+			x = (x + day7Mod - row[c]*valuesX[c]%day7Mod) % day7Mod
+			y = (y + day7Mod - row[c]*valuesY[c]%day7Mod) % day7Mod
+			if depends[c] {
+				free = true
+			}
+		}
+		valuesX[col], valuesY[col] = x, y
+		depends[col] = free
+	}
+
+	resolved := make(map[string]day7Point, len(targets))
+	for _, target := range targets {
+		position, ok := index[target]
+		if !ok || !pivoted[position] || depends[position] {
+			return nil, fmt.Errorf("day 7 input does not determine location %s", target)
+		}
+		resolved[target] = day7Point{
+			X: day7ModSigned(valuesX[position]),
+			Y: day7ModSigned(valuesY[position]),
+		}
+	}
+	return resolved, nil
+}
+
+// day7Mod is a prime larger than any doubled coordinate in a puzzle answer, so
+// elimination is exact and the centered residue is the real value.
+const day7Mod uint64 = 1<<31 - 1
+
+func day7ModValue(value int64) uint64 {
+	value %= int64(day7Mod)
+	if value < 0 {
+		value += int64(day7Mod)
+	}
+	return uint64(value)
+}
+
+func day7ModSigned(value uint64) int64 {
+	if value > day7Mod/2 {
+		return int64(value) - int64(day7Mod)
+	}
+	return int64(value)
+}
+
+func day7ModPow(base, exponent uint64) uint64 {
+	result := uint64(1)
+	for exponent > 0 {
+		if exponent&1 == 1 {
+			result = result * base % day7Mod
+		}
+		base = base * base % day7Mod
+		exponent >>= 1
+	}
+	return result
+}
+
+func day7Names(rules []day7Rule) []string {
+	seen := make(map[string]struct{}, len(rules))
+	for _, rule := range rules {
+		seen[rule.Name] = struct{}{}
+		if rule.From != "" {
+			seen[rule.From] = struct{}{}
+		}
+		if rule.To != "" {
+			seen[rule.To] = struct{}{}
+		}
+	}
+	names := make([]string, 0, len(seen))
+	for name := range seen {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// formatDay7Point turns scaled coordinates back into the answer form, keeping a
+// half coordinate as .5 instead of rounding.
+func formatDay7Point(point day7Point) string {
+	return formatDay7Scaled(point.X) + "," + formatDay7Scaled(point.Y)
+}
+
+func formatDay7Scaled(value int64) string {
+	whole := strconv.FormatInt(value/2, 10)
+	if value%2 == 0 {
+		return whole
+	}
+	return whole + ".5"
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -2336,13 +2634,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 6
+	return day >= 1 && day <= 7
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5 and 6 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6 and 7 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -2366,7 +2664,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5 and 6 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
 		os.Exit(2)
 	}
 
@@ -2471,6 +2769,15 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 		}
 		return []dayAnswer{
 			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
+			{Level: 2, Value: solution.PartTwo},
+		}, nil
+	case 7:
+		solution, err := solveDay7(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: solution.PartOne},
 			{Level: 2, Value: solution.PartTwo},
 		}, nil
 	default:

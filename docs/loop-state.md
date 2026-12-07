@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Day 6 light-grid solvers and submission (done)
-- Commit: cd1f92d (day 6)
+- Last task: Day 7 location-instruction solvers and submission (done)
+- Commit: pending (day 7)
 
 ## Goal
 
@@ -92,6 +92,13 @@ inside OpenCode, and save the session cookie in an owner-only file.
   reflections plus a translation that place lights 1, 2 and 3 at their required
   coordinates, then prints the coordinates of light 2026.
 - Extended `aoc submit` to day 6; both parts submitted correctly.
+- Added `aoc solve 7` Part One: parses absolute, offset and halfway location
+  instructions, solves the connected linear system exactly, and prints the
+  SHOVEL coordinates.
+- Extended `aoc solve 7` with Part Two: reports the location literally named
+  `X`, using the same system solver because greedy propagation stalls when
+  only several halfway rules together fix a location.
+- Extended `aoc submit` to day 7; both parts submitted correctly.
 
 ## Standing knowledge
 
@@ -164,6 +171,11 @@ Constraints: <limits, or none>
   the completed graph to be a square grid with only orthogonal edges. Part Two
   tries all eight square symmetries plus the translation fixed by lights 1, 2
   and 3, and reports light 2026's coordinates.
+- The day 7 solver stores coordinates doubled so offsets and half coordinates
+  stay exact, builds one linear equation per instruction, and solves the system
+  modulo a large prime. A target is only reported when its value is a pivot
+  that does not depend on any free variable. Part One asks for SHOVEL and Part
+  Two for the location named X.
 
 ### Folder map
 
@@ -180,8 +192,8 @@ Constraints: <limits, or none>
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
-  day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two or day 6 Parts
-  One/Two -> main.go (`input` and `solve` commands)
+  day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
+  One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver, submit and wizard tests -> main_test.go
