@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -868,3 +869,299 @@ func TestDaySummaryHeader(t *testing.T) {
 	}
 }
 
+func TestInputDayValidation(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+	}))
+	defer server.Close()
+
+	for _, day := range []int{0, 26, -1} {
+		_, _, err := loadInput(context.Background(), inputOptions{
+			Cookie:    "test-session",
+			CachePath: filepath.Join(t.TempDir(), "input.txt"),
+			Client:    server.Client(),
+			BaseURL:   server.URL,
+			Day:       day,
+		})
+		if err == nil {
+			t.Fatalf("day %d should be rejected", day)
+		}
+	}
+	if requests != 0 {
+		t.Fatalf("network requests = %d, want 0", requests)
+	}
+}
+
+func TestInputCacheOwnerOnly(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "input.txt")
+	const body = "3 1 2\n"
+
+	requests := 0
+	userAgent := ""
+	cookieHeader := ""
+	requestPath := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		userAgent = r.Header.Get("User-Agent")
+		cookieHeader = r.Header.Get("Cookie")
+		requestPath = r.URL.Path
+		_, _ = w.Write([]byte(body))
+	}))
+	defer server.Close()
+
+	got, cached, err := loadInput(context.Background(), inputOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Now:       now,
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err != nil {
+		t.Fatalf("input load failed: %v", err)
+	}
+	if cached {
+		t.Fatal("first load should not be cached")
+	}
+	if got != body {
+		t.Fatalf("input = %q, want %q", got, body)
+	}
+	if requests != 1 {
+		t.Fatalf("network requests = %d, want 1", requests)
+	}
+	if userAgent != aocInputAgent {
+		t.Fatalf("User-Agent = %q, want a clear app agent", userAgent)
+	}
+	if cookieHeader != "session=test-session" {
+		t.Fatal("request did not send the session cookie")
+	}
+	if requestPath != "/2026/day/1/input" {
+		t.Fatalf("request path = %q, want /2026/day/1/input", requestPath)
+	}
+	info, err := os.Stat(cachePath)
+	if err != nil {
+		t.Fatal("input cache was not written")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("input cache mode = %04o, want 0600", perm)
+	}
+
+	got, cached, err = loadInput(context.Background(), inputOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Now:       now.Add(aocInputTTL - time.Second),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err != nil {
+		t.Fatalf("cached input load failed: %v", err)
+	}
+	if !cached || got != body {
+		t.Fatal("fresh cache was not used")
+	}
+	if requests != 1 {
+		t.Fatalf("network requests = %d, want 1", requests)
+	}
+}
+
+func TestInputCacheExpiredRefreshes(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "input.txt")
+	if err := writeInputCache(cachePath, now, "stale input\n"); err != nil {
+		t.Fatal("could not seed input cache")
+	}
+
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte("fresh input\n"))
+	}))
+	defer server.Close()
+
+	got, cached, err := loadInput(context.Background(), inputOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Now:       now.Add(aocInputTTL),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err != nil {
+		t.Fatalf("expired cache load failed: %v", err)
+	}
+	if cached || got != "fresh input\n" {
+		t.Fatal("expired cache was used")
+	}
+	if requests != 1 {
+		t.Fatalf("network requests = %d, want 1", requests)
+	}
+	if body, ok := readInputCache(cachePath, now.Add(aocInputTTL+time.Second), aocInputTTL); !ok || body != "fresh input\n" {
+		t.Fatal("refreshed input cache could not be read back")
+	}
+}
+
+func TestInputMissingCookie(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+	}))
+	defer server.Close()
+
+	_, _, err := loadInput(context.Background(), inputOptions{
+		CachePath: filepath.Join(t.TempDir(), "input.txt"),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("missing cookie should fail")
+	}
+	if requests != 0 {
+		t.Fatalf("network requests = %d, want 0", requests)
+	}
+}
+
+func TestInputNon200DoesNotLeak(t *testing.T) {
+	cookie := "super-secret-cookie"
+	cachePath := filepath.Join(t.TempDir(), "input.txt")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "denied body secret", http.StatusForbidden)
+	}))
+	defer server.Close()
+
+	_, _, err := loadInput(context.Background(), inputOptions{
+		Cookie:    cookie,
+		CachePath: cachePath,
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("non-200 response should fail")
+	}
+	if !strings.Contains(err.Error(), "403") {
+		t.Fatalf("error = %q, want status code", err)
+	}
+	if strings.Contains(err.Error(), cookie) {
+		t.Fatal("error leaked the session cookie")
+	}
+	if strings.Contains(err.Error(), cachePath) {
+		t.Fatal("error leaked the cache path")
+	}
+	if strings.Contains(err.Error(), "denied body secret") {
+		t.Fatal("error leaked the response body")
+	}
+	if _, statErr := os.Stat(cachePath); !os.IsNotExist(statErr) {
+		t.Fatal("a failed fetch wrote a cache file")
+	}
+}
+
+func TestInputInvalidResponseDoesNotLeak(t *testing.T) {
+	cachePath := filepath.Join(t.TempDir(), "input.txt")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html><body>Please log in to get your puzzle input.</body></html>"))
+	}))
+	defer server.Close()
+
+	_, _, err := loadInput(context.Background(), inputOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("login page should fail")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "session") {
+		t.Fatalf("error = %q, want a session hint", err)
+	}
+	if strings.Contains(err.Error(), "puzzle input") || strings.Contains(err.Error(), "<html>") {
+		t.Fatal("error leaked the response body")
+	}
+	if _, statErr := os.Stat(cachePath); !os.IsNotExist(statErr) {
+		t.Fatal("an invalid response wrote a cache file")
+	}
+}
+
+func TestSolveDay1CountsAndProduct(t *testing.T) {
+	solution, err := solveDay1("5 5 5 3 3 7 7 7 7 2 2 2 2 2")
+	if err != nil {
+		t.Fatalf("solve failed: %v", err)
+	}
+	wantIDs := []int64{2, 7, 5}
+	for i, want := range wantIDs {
+		if solution.IDs[i] != want {
+			t.Fatalf("ID %d = %d, want %d", i, solution.IDs[i], want)
+		}
+	}
+	if solution.Product != 70 {
+		t.Fatalf("product = %d, want 70", solution.Product)
+	}
+}
+
+func TestSolveDay1TieBreaksBySmallerID(t *testing.T) {
+	solution, err := solveDay1("9 9 4 4 6 6 1 1 1")
+	if err != nil {
+		t.Fatalf("solve failed: %v", err)
+	}
+	wantIDs := []int64{1, 4, 6}
+	for i, want := range wantIDs {
+		if solution.IDs[i] != want {
+			t.Fatalf("ID %d = %d, want %d (ties break by smaller ID)", i, solution.IDs[i], want)
+		}
+	}
+	if solution.Product != 24 {
+		t.Fatalf("product = %d, want 24", solution.Product)
+	}
+}
+
+func TestSolveDay1SkipsInvalidTokens(t *testing.T) {
+	solution, err := solveDay1("1 x 2 -3 3 3")
+	if err != nil {
+		t.Fatalf("solve failed: %v", err)
+	}
+	wantIDs := []int64{3, 1, 2}
+	for i, want := range wantIDs {
+		if solution.IDs[i] != want {
+			t.Fatalf("ID %d = %d, want %d", i, solution.IDs[i], want)
+		}
+	}
+	if solution.Product != 6 {
+		t.Fatalf("product = %d, want 6", solution.Product)
+	}
+}
+
+func TestSolveDay1NeedsThreeIDs(t *testing.T) {
+	for _, input := range []string{"", "1 1 1 2 2", "only text"} {
+		if _, err := solveDay1(input); err == nil {
+			t.Fatalf("input %q should fail with fewer than three distinct IDs", input)
+		}
+	}
+}
+
+func TestSolveDay1Overflow(t *testing.T) {
+	input := fmt.Sprintf("%d %d %d", int64(math.MaxInt64), int64(math.MaxInt64-1), int64(math.MaxInt64-2))
+	if _, err := solveDay1(input); err == nil {
+		t.Fatal("overflowing product should fail")
+	}
+}
+
+func TestInputAndDay1SummaryHeaders(t *testing.T) {
+	if out := inputSummary(2, "12 34\n", true); !strings.Contains(out, "day 2 input") || !strings.Contains(out, "(cached)") || !strings.Contains(out, "12 34") {
+		t.Fatalf("input summary = %q", out)
+	}
+	solution, err := solveDay1("4 4 5 5 6 6")
+	if err != nil {
+		t.Fatalf("solve failed: %v", err)
+	}
+	out := day1Summary(solution, false)
+	for _, want := range []string{"day 1 solution", "most frequent IDs: 4, 5, 6", "product: 120"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 1 summary missing %q:\n%s", want, out)
+		}
+	}
+}

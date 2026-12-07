@@ -14,6 +14,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -70,6 +71,15 @@ const (
 	aocDayTTL     = time.Hour
 	aocDayAgent   = "aoc.sondoha.com day CLI (+https://aoc.sondoha.com)"
 	aocDayMaxBody = 2 << 20
+
+	// input area: the CLI fetches one AoC puzzle input and caches it in an
+	// owner-only file. The day 1 solver reads that input.
+	aocInputYear    = 2026
+	aocInputCount   = 25
+	aocInputBaseURL = "https://adventofcode.com"
+	aocInputTTL     = 24 * time.Hour
+	aocInputAgent   = "aoc.sondoha.com input CLI (+https://aoc.sondoha.com)"
+	aocInputMaxBody = 4 << 20
 )
 
 func main() {
@@ -97,6 +107,12 @@ func main() {
 			return
 		case "day":
 			runDay(os.Args[2:])
+			return
+		case "input":
+			runInput(os.Args[2:])
+			return
+		case "solve":
+			runSolve(os.Args[2:])
 			return
 		case "wizard":
 			runWizardCommand(os.Args[2:])
@@ -175,6 +191,8 @@ func printUsage() {
 	fmt.Println("usage: aoc agent-hub token|rotate")
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n>")
+	fmt.Println("       aoc input <n> [--solve] [--refresh]")
+	fmt.Println("       aoc solve 1 [--refresh]")
 	fmt.Println("       aoc wizard")
 }
 
@@ -1033,6 +1051,311 @@ func normalizeText(text string) string {
 		lines = append(lines, line)
 	}
 	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+// input area: fetch, cache and solve one Advent of Code day input. The input
+// is cached in an owner-only file, and errors stay generic so a cookie,
+// response body or filesystem path never reaches the terminal.
+
+type inputCacheEntry struct {
+	FetchedAt time.Time `json:"fetched_at"`
+	Body      string    `json:"body"`
+}
+
+type inputOptions struct {
+	Cookie    string
+	CachePath string
+	Refresh   bool
+	Now       time.Time
+	Client    *http.Client
+	BaseURL   string
+	Year      int
+	Day       int
+}
+
+type day1Solution struct {
+	IDs     []int64
+	Counts  []int
+	Product int64
+}
+
+type idCount struct {
+	ID    int64
+	Count int
+}
+
+func inputCachePath(day int) string {
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", fmt.Sprintf("input-%d-%02d.txt", aocInputYear, day))
+}
+
+func printInputUsage() {
+	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
+	fmt.Println("       aoc solve 1 [--refresh]")
+	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
+	fmt.Println("With --solve, solves day 1: the product of the three most frequent integer IDs.")
+	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
+}
+
+func runInput(args []string) {
+	runInputCommand(args, false)
+}
+
+func runSolve(args []string) {
+	runInputCommand(args, true)
+}
+
+// runInputCommand handles `aoc input <n> [--solve]` and `aoc solve <n>`. The
+// solve-only form still validates the day before reading the cookie or cache.
+func runInputCommand(args []string, solveOnly bool) {
+	solve := solveOnly
+	refresh := false
+	var dayArgs []string
+	for _, arg := range args {
+		switch arg {
+		case "--solve":
+			solve = true
+		case "--refresh":
+			refresh = true
+		case "-h", "--help":
+			printInputUsage()
+			return
+		default:
+			if strings.HasPrefix(arg, "-") {
+				printInputUsage()
+				os.Exit(2)
+			}
+			dayArgs = append(dayArgs, arg)
+		}
+	}
+	if len(dayArgs) != 1 {
+		printInputUsage()
+		os.Exit(2)
+	}
+	day, err := parseDayArg(dayArgs[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printInputUsage()
+		os.Exit(2)
+	}
+	if solve && day != 1 {
+		fmt.Fprintln(os.Stderr, "only day 1 has a solver")
+		os.Exit(2)
+	}
+
+	cookie, err := readSessionCookieFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file.")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	body, cached, err := loadInput(ctx, inputOptions{
+		Cookie:    cookie,
+		CachePath: inputCachePath(day),
+		Refresh:   refresh,
+		Day:       day,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	if !solve {
+		fmt.Print(inputSummary(day, body, cached))
+		return
+	}
+	solution, err := solveDay1(body)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Print(day1Summary(solution, cached))
+}
+
+func inputSummary(day int, body string, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day %d input\n", aocInputYear, day)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	out.WriteString("\n")
+	out.WriteString(body)
+	if !strings.HasSuffix(body, "\n") {
+		out.WriteString("\n")
+	}
+	return out.String()
+}
+
+func day1Summary(solution day1Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 1 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "most frequent IDs: %d, %d, %d\n",
+		solution.IDs[0], solution.IDs[1], solution.IDs[2])
+	fmt.Fprintf(&out, "product: %d\n", solution.Product)
+	return out.String()
+}
+
+// solveDay1 counts the integer IDs in the input, keeps the three most frequent
+// IDs (ties sorted by smaller ID) and multiplies them. Non-integer and negative
+// tokens are ignored, and fewer than three distinct IDs is an error.
+func solveDay1(text string) (day1Solution, error) {
+	counts := make(map[int64]int)
+	for _, field := range strings.Fields(text) {
+		id, err := strconv.ParseInt(field, 10, 64)
+		if err != nil || id < 0 {
+			continue
+		}
+		counts[id]++
+	}
+	if len(counts) < 3 {
+		return day1Solution{}, errors.New("day 1 input needs at least three distinct integer IDs")
+	}
+
+	ranked := make([]idCount, 0, len(counts))
+	for id, count := range counts {
+		ranked = append(ranked, idCount{ID: id, Count: count})
+	}
+	sort.Slice(ranked, func(i, j int) bool {
+		if ranked[i].Count != ranked[j].Count {
+			return ranked[i].Count > ranked[j].Count
+		}
+		return ranked[i].ID < ranked[j].ID
+	})
+
+	solution := day1Solution{
+		IDs:    make([]int64, 0, 3),
+		Counts: make([]int, 0, 3),
+	}
+	product := int64(1)
+	for _, item := range ranked[:3] {
+		if item.ID != 0 && product > math.MaxInt64/item.ID {
+			return day1Solution{}, errors.New("day 1 product is too large")
+		}
+		product *= item.ID
+		solution.IDs = append(solution.IDs, item.ID)
+		solution.Counts = append(solution.Counts, item.Count)
+	}
+	solution.Product = product
+	return solution, nil
+}
+
+func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
+	if cachePath == "" {
+		return "", false
+	}
+	data, err := os.ReadFile(cachePath)
+	if err != nil {
+		return "", false
+	}
+	var entry inputCacheEntry
+	if err := json.Unmarshal(data, &entry); err != nil {
+		return "", false
+	}
+	if strings.TrimSpace(entry.Body) == "" || entry.FetchedAt.IsZero() {
+		return "", false
+	}
+	age := now.Sub(entry.FetchedAt)
+	if age < 0 || age >= ttl {
+		return "", false
+	}
+	return entry.Body, true
+}
+
+func writeInputCache(cachePath string, now time.Time, body string) error {
+	if cachePath == "" {
+		return nil
+	}
+	data, err := json.Marshal(inputCacheEntry{FetchedAt: now, Body: body})
+	if err != nil {
+		return err
+	}
+	return writeOwnerOnlyFile(cachePath, data)
+}
+
+func (o inputOptions) endpoint() string {
+	base := strings.TrimRight(o.BaseURL, "/")
+	if base == "" {
+		base = aocInputBaseURL
+	}
+	year := o.Year
+	if year == 0 {
+		year = aocInputYear
+	}
+	return fmt.Sprintf("%s/%d/day/%d/input", base, year, o.Day)
+}
+
+func fetchInput(ctx context.Context, client *http.Client, endpoint, cookie string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, errors.New("could not build input request")
+	}
+	req.Header.Set("User-Agent", aocInputAgent)
+	req.Header.Set("Accept", "text/plain")
+	req.Header.Set("Cookie", "session="+cookie)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errors.New("could not reach Advent of Code")
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("input request failed: status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, aocInputMaxBody+1))
+	if err != nil {
+		return nil, errors.New("could not read input response")
+	}
+	if len(body) == 0 {
+		return nil, errors.New("empty input response; check that the AoC session cookie is valid")
+	}
+	if len(body) > aocInputMaxBody {
+		return nil, errors.New("input response is too large")
+	}
+	return body, nil
+}
+
+func loadInput(ctx context.Context, opts inputOptions) (string, bool, error) {
+	if _, err := validSessionCookie(opts.Cookie); err != nil {
+		return "", false, err
+	}
+	if opts.Day < 1 || opts.Day > aocInputCount {
+		return "", false, fmt.Errorf("day must be a whole number from 1 to %d", aocInputCount)
+	}
+
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if !opts.Refresh {
+		if body, ok := readInputCache(opts.CachePath, now, aocInputTTL); ok {
+			return body, true, nil
+		}
+	}
+
+	client := opts.Client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	raw, err := fetchInput(ctx, client, opts.endpoint(), opts.Cookie)
+	if err != nil {
+		return "", false, err
+	}
+	body := string(raw)
+	trimmed := strings.TrimSpace(body)
+	if trimmed == "" {
+		return "", false, errors.New("empty input response; check that the AoC session cookie is valid")
+	}
+	if strings.HasPrefix(trimmed, "<") || strings.Contains(strings.ToLower(trimmed), "please log in") {
+		return "", false, errors.New("invalid input response; check that the AoC session cookie is valid")
+	}
+	_ = writeInputCache(opts.CachePath, now, body)
+	return body, false, nil
 }
 
 // noDirFS wraps an fs.FS so directory opens fail, which disables directory

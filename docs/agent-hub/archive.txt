@@ -31,16 +31,17 @@ Run aoc as a standalone Go HTTP app.
 ## Active
 
 - Status: idle
-- Last task: Day puzzle CLI (done)
+- Last task: Day input CLI and Day 1 solver (done)
 
 ## Goal
 
 Run aoc as a standalone Go HTTP app on a Unix socket behind Nginx at
 aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
 read-only local agent hub. Also provide stdlib-only `aoc leaderboard`,
-`aoc day` and `aoc wizard` CLIs that cache the configured Advent of Code
-private leaderboard, fetch and summarize a day puzzle, and save the session
-cookie in an owner-only file.
+`aoc day`, `aoc input`, `aoc solve` and `aoc wizard` CLIs that cache the
+configured Advent of Code private leaderboard, fetch and summarize a day
+puzzle, fetch and solve a day input, and save the session cookie in an
+owner-only file.
 
 ## Direction
 
@@ -63,6 +64,11 @@ cookie in an owner-only file.
   file for one hour, extracts the readable puzzle text and exits non-zero on
   invalid arguments, missing cookies or non-200 responses without echoing
   secrets, response bodies or filesystem paths.
+- Added `aoc input <n>` and `aoc solve 1`: validate day numbers 1-25, read the
+  saved session cookie, send a clear User-Agent, cache the day input in an
+  owner-only file for 24 hours, and solve day 1 by multiplying the three most
+  frequent integer IDs with smaller-ID tie-breaking. Errors stay generic and
+  never echo secrets, response bodies or filesystem paths.
 
 ## Standing knowledge
 
@@ -105,12 +111,15 @@ Constraints: <limits, or none>
   only generic errors, never the cookie or a filesystem path.
 - Day pages are cached per day in an owner-only file for one hour and reduced
   to the readable puzzle text from their article sections.
+- Day inputs are cached per day in an owner-only file for 24 hours; the day 1
+  solver skips invalid tokens, breaks ties by smaller ID and fails below three
+  distinct IDs.
 
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day and wizard CLIs
-- main_test.go - handler, schema, leaderboard, day and wizard tests
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve and wizard CLIs
+- main_test.go - handler, schema, leaderboard, day, input, solver and wizard tests
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
@@ -120,8 +129,9 @@ Constraints: <limits, or none>
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle -> main.go (`day` command)
+- Fetch or cache a day input and solve day 1 -> main.go (`input` and `solve` commands)
 - Save the session cookie -> main.go (`wizard` command)
-- Leaderboard, day and wizard tests -> main_test.go
+- Leaderboard, day, input, solver and wizard tests -> main_test.go
 - Change schema -> schema.sql
 
 ## Archive
