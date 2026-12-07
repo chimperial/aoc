@@ -1297,3 +1297,56 @@ func TestInputAndDay1SummaryHeaders(t *testing.T) {
 		t.Fatalf("cached day 1 summary missing cache marker:\n%s", cachedOut)
 	}
 }
+
+func TestSolveDay2Examples(t *testing.T) {
+	cases := []struct {
+		program string
+		want    int64
+	}{
+		{"obbvb", 16},
+		{"roygbv", 11},
+		{"vbgyor", 30},
+		{"vvvvvv", 35},
+		{"r", 6},
+		{"o", 1},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay2(tc.program)
+		if err != nil {
+			t.Fatalf("solve %q failed: %v", tc.program, err)
+		}
+		if solution.Distance != tc.want {
+			t.Fatalf("solve %q distance = %d, want %d", tc.program, solution.Distance, tc.want)
+		}
+	}
+}
+
+func TestSolveDay2IgnoresWhitespace(t *testing.T) {
+	solution, err := solveDay2(" ob bv b \n")
+	if err != nil {
+		t.Fatalf("solve failed: %v", err)
+	}
+	if solution.Distance != 16 {
+		t.Fatalf("distance = %d, want 16", solution.Distance)
+	}
+}
+
+func TestSolveDay2RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{"", "   \n", "rox", "r2"} {
+		if _, err := solveDay2(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay2SummaryHeader(t *testing.T) {
+	out := day2Summary(day2Solution{Distance: 3362}, false)
+	for _, want := range []string{"day 2 solution", "distance: 3362"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 2 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day2Summary(day2Solution{Distance: 3362}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 2 summary missing cache marker:\n%s", cachedOut)
+	}
+}

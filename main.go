@@ -73,7 +73,7 @@ const (
 	aocDayMaxBody = 2 << 20
 
 	// input area: the CLI fetches one AoC puzzle input and caches it in an
-	// owner-only file. The day 1 solver reads that input.
+	// owner-only file. The day 1 and day 2 solvers read that input.
 	aocInputYear    = 2026
 	aocInputCount   = 25
 	aocInputBaseURL = "https://adventofcode.com"
@@ -192,7 +192,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1 [--refresh]")
+	fmt.Println("       aoc solve 1|2 [--refresh]")
 	fmt.Println("       aoc wizard")
 }
 
@@ -1110,6 +1110,13 @@ type day1Solution struct {
 	PartTwo day1Part
 }
 
+// day2Colors is the repeating waypoint order. The robot starts on index 0 (r).
+const day2Colors = "roygbv"
+
+type day2Solution struct {
+	Distance int64
+}
+
 type idCount struct {
 	ID    int64
 	Count int
@@ -1121,9 +1128,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1 [--refresh]")
+	fmt.Println("       aoc solve 1|2 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 Part One (most frequent) and Part Two (least frequent) integer IDs.")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs) or day 2 (total waypoint distance).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1168,8 +1175,8 @@ func runInputCommand(args []string, solveOnly bool) {
 		printInputUsage()
 		os.Exit(2)
 	}
-	if solve && day != 1 {
-		fmt.Fprintln(os.Stderr, "only day 1 has a solver")
+	if solve && day != 1 && day != 2 {
+		fmt.Fprintln(os.Stderr, "only days 1 and 2 have solvers")
 		os.Exit(2)
 	}
 
@@ -1197,12 +1204,22 @@ func runInputCommand(args []string, solveOnly bool) {
 		fmt.Print(inputSummary(day, body, cached))
 		return
 	}
-	solution, err := solveDay1(body)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+	switch day {
+	case 1:
+		solution, err := solveDay1(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day1Summary(solution, cached))
+	case 2:
+		solution, err := solveDay2(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day2Summary(solution, cached))
 	}
-	fmt.Print(day1Summary(solution, cached))
 }
 
 func inputSummary(day int, body string, cached bool) string {
@@ -1234,6 +1251,16 @@ func writeDay1Part(out *strings.Builder, part, ranking string, result day1Part) 
 	fmt.Fprintf(out, "%s %s IDs: %d, %d, %d\n",
 		part, ranking, result.IDs[0], result.IDs[1], result.IDs[2])
 	fmt.Fprintf(out, "%s product: %d\n", part, result.Product)
+}
+
+func day2Summary(solution day2Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 2 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "distance: %d\n", solution.Distance)
+	return out.String()
 }
 
 // solveDay1 counts the integer IDs in the input. Part One multiplies the three
@@ -1307,6 +1334,32 @@ func day1PartFromRanked(items []idCount) (day1Part, error) {
 	}
 	part.Product = product
 	return part, nil
+}
+
+// solveDay2 follows the waypoint program starting on red. Each instruction
+// moves to the next waypoint of that color, so a distance of 0 mod 6 means a
+// full lap. Whitespace is ignored; any other character outside roygbv fails.
+func solveDay2(text string) (day2Solution, error) {
+	program := strings.Join(strings.Fields(text), "")
+	if program == "" {
+		return day2Solution{}, errors.New("day 2 input is empty")
+	}
+
+	position := 0
+	var distance int64
+	for _, color := range program {
+		target := strings.IndexRune(day2Colors, color)
+		if target < 0 {
+			return day2Solution{}, errors.New("day 2 input must contain only r, o, y, g, b and v")
+		}
+		step := target - position
+		if step <= 0 {
+			step += len(day2Colors)
+		}
+		distance += int64(step)
+		position = target
+	}
+	return day2Solution{Distance: distance}, nil
 }
 
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
