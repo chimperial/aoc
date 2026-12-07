@@ -214,6 +214,223 @@ func TestStaticHiddenFileBlocked(t *testing.T) {
 	}
 }
 
+func TestExplainDayArgValidation(t *testing.T) {
+	for _, raw := range []string{"1", "25", " 7 ", "07"} {
+		day, refresh, help, err := parseExplainArgs([]string{raw})
+		if err != nil || help || refresh {
+			t.Fatalf("parseExplainArgs(%q) = %d, %v, %v, %v", raw, day, refresh, help, err)
+		}
+	}
+	if day, refresh, help, err := parseExplainArgs([]string{"3", "--refresh"}); err != nil || help || !refresh || day != 3 {
+		t.Fatalf("refresh args = %d, %v, %v, %v", day, refresh, help, err)
+	}
+	if _, _, help, err := parseExplainArgs([]string{"--help"}); err != nil || !help {
+		t.Fatalf("help args = %v, %v", help, err)
+	}
+	for _, raw := range []string{"", "0", "26", "abc", "1.5", "-1"} {
+		_, _, _, err := parseExplainArgs([]string{raw})
+		if err == nil {
+			t.Fatalf("parseExplainArgs(%q) should fail", raw)
+		}
+		if raw != "" && strings.Contains(err.Error(), raw) {
+			t.Fatalf("error leaked rejected day %q: %v", raw, err)
+		}
+	}
+	if _, _, _, err := parseExplainArgs(nil); err == nil {
+		t.Fatal("missing day should fail")
+	}
+	if _, _, _, err := parseExplainArgs([]string{"1", "2"}); err == nil {
+		t.Fatal("two days should fail")
+	}
+}
+
+func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
+	page := buildExplainPage(1, "Puzzle text <script>do not run</script>")
+	for _, want := range []string{
+		`lang="vi"`, "Ngày 1", "Advent of Code 2026", "Tóm tắt đề bài",
+		"Hướng giải", "Nội dung gốc (tiếng Anh)", "aoc explain 1",
+		"SFMono-Regular", "#11161d", "#8bd5a0",
+	} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("explain page missing %q", want)
+		}
+	}
+	if strings.Contains(page, "<script>do not run</script>") {
+		t.Fatal("explain page did not escape the puzzle text")
+	}
+	if !strings.Contains(page, "&lt;script&gt;do not run&lt;/script&gt;") {
+		t.Fatal("explain page lost the escaped puzzle text")
+	}
+	unknown := buildExplainPage(8, "Later puzzle")
+	if !strings.Contains(unknown, "Đề bài Ngày 8") {
+		t.Fatal("generic Vietnamese summary is missing")
+	}
+}
+
+func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeExplainPage(dir, 3, buildExplainPage(3, "Puzzle three")); err != nil {
+		t.Fatal("could not write explain page")
+	}
+	if err := writeExplainPage(dir, 20, buildExplainPage(20, "Puzzle twenty")); err != nil {
+		t.Fatal("could not write explain page")
+	}
+	page := renderIndexHTML("<html><body><!-- DAYS --></body></html>", dir)
+	for _, want := range []string{`href="/day/3"`, `href="/day/20"`, "Ngày 4", "Ngày 25"} {
+		if !strings.Contains(page, want) {
+			t.Fatalf("index missing %q:\n%s", want, page)
+		}
+	}
+	for _, unwanted := range []string{`href="/day/4"`, `href="/day/25"`} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("index linked a day without content: %q", unwanted)
+		}
+	}
+	info, err := os.Stat(explainPagePath(dir, 3))
+	if err != nil {
+		t.Fatal("generated explain page is missing")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("explain page mode = %04o, want 0600", perm)
+	}
+}
+
+func TestExplainDayRouteServesGeneratedPage(t *testing.T) {
+	dir := t.TempDir()
+	if err := writeExplainPage(dir, 2, buildExplainPage(2, "Puzzle two")); err != nil {
+		t.Fatal("could not write explain page")
+	}
+	handler := newHandlerAt(dir)
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/day/2", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("day status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, "Ngày 2") || !strings.Contains(body, "Hướng giải") {
+		t.Fatalf("day page missing Vietnamese content:\n%s", body)
+	}
+
+	for _, path := range []string{"/day/1", "/day/26", "/day/abc", "/day/2/"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s status = %d, want %d", path, rec.Code, http.StatusNotFound)
+		}
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	index := rec.Body.String()
+	if !strings.Contains(index, `href="/day/2"`) {
+		t.Fatal("index does not link the generated day")
+	}
+	if strings.Contains(index, `href="/day/1"`) {
+		t.Fatal("index linked a day without content")
+	}
+}
+
+func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	if err := writeDayCache(cachePath, now, testDayHTML); err != nil {
+		t.Fatal("could not seed day cache")
+	}
+	outDir := t.TempDir()
+	if err := generateExplainPage(context.Background(), explainOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		OutputDir: outDir,
+		Now:       now.Add(time.Minute),
+		Day:       1,
+	}); err != nil {
+		t.Fatalf("generate failed: %v", err)
+	}
+	pagePath := explainPagePath(outDir, 1)
+	data, err := os.ReadFile(pagePath)
+	if err != nil {
+		t.Fatal("generated page is missing")
+	}
+	body := string(data)
+	if !strings.Contains(body, "Tóm tắt đề bài") || !strings.Contains(body, "Trebuchet?!") {
+		t.Fatalf("generated page is missing puzzle content:\n%s", body)
+	}
+	if strings.Contains(body, "test-session") {
+		t.Fatal("generated page leaked the session cookie")
+	}
+	if strings.Contains(body, cachePath) || strings.Contains(body, outDir) {
+		t.Fatal("generated page leaked a filesystem path")
+	}
+	info, err := os.Stat(pagePath)
+	if err != nil {
+		t.Fatal("generated page is missing")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("generated page mode = %04o, want 0600", perm)
+	}
+}
+
+func TestExplainWriteErrorDoesNotLeakPath(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	if err := writeDayCache(cachePath, now, testDayHTML); err != nil {
+		t.Fatal("could not seed day cache")
+	}
+	outDir := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(outDir, []byte("x"), 0600); err != nil {
+		t.Fatal("could not seed output path")
+	}
+	err := generateExplainPage(context.Background(), explainOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		OutputDir: outDir,
+		Now:       now.Add(time.Minute),
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("write failure should fail")
+	}
+	if err.Error() != "could not write the explain page" {
+		t.Fatalf("error = %q, want a generic write error", err)
+	}
+	if strings.Contains(err.Error(), outDir) || strings.Contains(err.Error(), cachePath) {
+		t.Fatalf("write error leaked a filesystem path: %v", err)
+	}
+}
+
+func TestExplainGenerateNon200DoesNotLeak(t *testing.T) {
+	cookie := "super-secret-cookie"
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	outDir := t.TempDir()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "denied body secret", http.StatusForbidden)
+	}))
+	defer server.Close()
+
+	err := generateExplainPage(context.Background(), explainOptions{
+		Cookie:    cookie,
+		CachePath: cachePath,
+		OutputDir: outDir,
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("non-200 response should fail")
+	}
+	if !strings.Contains(err.Error(), "403") {
+		t.Fatalf("error = %q, want status code", err)
+	}
+	for _, unwanted := range []string{cookie, cachePath, outDir, "denied body secret"} {
+		if strings.Contains(err.Error(), unwanted) {
+			t.Fatalf("error leaked %q: %v", unwanted, err)
+		}
+	}
+	if _, statErr := os.Stat(explainPagePath(outDir, 1)); !os.IsNotExist(statErr) {
+		t.Fatal("a failed fetch wrote an explain page")
+	}
+}
+
 const testLeaderboardJSON = `{
   "event": "2026",
   "owner_id": 1,

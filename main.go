@@ -141,6 +141,9 @@ func main() {
 		case "daily":
 			runDaily(os.Args[2:])
 			return
+		case "explain":
+			runExplain(os.Args[2:])
+			return
 		case "wizard":
 			runWizardCommand(os.Args[2:])
 			return
@@ -222,6 +225,7 @@ func printUsage() {
 	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc daily [--run] [--wait]")
+	fmt.Println("       aoc explain <n> [--refresh]")
 	fmt.Println("       aoc wizard")
 }
 
@@ -3245,6 +3249,273 @@ func runDaily(args []string) {
 	}
 }
 
+// explain area: generate a Vietnamese page for one day under /day/<day>. The
+// page is written to an owner-only file and served from disk; the index links
+// only days that already have a generated page. Errors stay generic so a
+// cookie, response body or filesystem path never reaches the terminal.
+
+const explainIndexMarker = "<!-- DAYS -->"
+
+type explainOptions struct {
+	Cookie    string
+	CachePath string
+	OutputDir string
+	Refresh   bool
+	Now       time.Time
+	Client    *http.Client
+	BaseURL   string
+	Year      int
+	Day       int
+}
+
+func explainDir() string {
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", "explain")
+}
+
+func explainPagePath(dir string, day int) string {
+	if dir == "" {
+		dir = explainDir()
+	}
+	return filepath.Join(dir, fmt.Sprintf("day-%02d.html", day))
+}
+
+func explainPageExists(dir string, day int) bool {
+	info, err := os.Stat(explainPagePath(dir, day))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// explainSummary returns a short Vietnamese description of the puzzle. Known
+// solver days get a concrete summary; later days keep a generic Vietnamese
+// introduction with the original puzzle text below it.
+func explainSummary(day int) string {
+	switch day {
+	case 1:
+		return "Bạn nhận một danh sách các ID. Phần Một cần ba ID xuất hiện nhiều nhất, Phần Hai cần ba ID xuất hiện ít nhất; khi số lần xuất hiện bằng nhau thì chọn ID nhỏ hơn, rồi nhân ba giá trị đã chọn."
+	case 2:
+		return "Bạn di chuyển theo một chuỗi chỉ dẫn màu sắc giữa các waypoint. Phần Một tính quãng đường khi chuỗi màu lặp lại theo thứ tự; Phần Hai mỗi bước chọn màu còn lại giúp đi xa nhất."
+	case 3:
+		return "Bạn có một bản đồ cây. Phần Một đếm các hình vuông thẳng hàng có bốn góc là cây; Phần Hai cũng đếm các hình vuông bị xoay."
+	case 4:
+		return "Bạn cần tìm chu kỳ chỉ dẫn ngắn nhất để vẽ các barcode nhiều màu. Phần Một tính riêng cho từng dòng; Phần Hai ghép toàn bộ tài liệu thành một barcode lớn."
+	case 5:
+		return "Bạn có các nút lò vi sóng thay đổi giá trị trên màn hình. Phần Một tính tổng các giá trị khác nhau đạt được sau tối đa ba lần bấm; Phần Hai mở rộng đến toàn bộ miền giá trị hợp lệ."
+	case 6:
+		return "Bạn nhận danh sách dây nối giữa các đèn kèm khoảng cách. Cần dựng lại lưới đèn hình vuông, tìm đèn ở giữa và xác định tọa độ của một đèn sau khi xoay hoặc lật."
+	case 7:
+		return "Bạn có các chỉ dẫn vị trí tuyệt đối, tương đối và nửa khoảng cách. Cần giải hệ phương trình để tìm vị trí SHOVEL và vị trí có tên X."
+	default:
+		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Phần tóm tắt tiếng Việt sẽ được bổ sung khi bộ giải của ngày này hoàn thiện; nội dung gốc của đề bài được giữ ở cuối trang để tham khảo.", day, aocDayYear)
+	}
+}
+
+// explainApproach returns the solution steps in Vietnamese. It describes the
+// algorithm only, never a puzzle answer, input, cookie or filesystem path.
+func explainApproach(day int) []string {
+	switch day {
+	case 1:
+		return []string{
+			"Đếm số lần xuất hiện của từng ID và sắp xếp theo số lần xuất hiện, dùng ID nhỏ hơn để phá hòa.",
+			"Phần Một lấy ba ID đứng đầu; Phần Hai lấy ba ID đứng cuối.",
+			"Nhân ba ID đã chọn và kiểm tra tràn số trước khi in kết quả.",
+		}
+	case 2:
+		return []string{
+			"Gán sáu màu cho sáu waypoint và xử lý mỗi chỉ dẫn như một bước nhảy; bước cùng màu tương ứng một vòng đầy.",
+			"Phần Một cộng dồn quãng đường theo chuỗi màu lặp lại.",
+			"Phần Hai tham lam chọn màu còn lại có bước đi xa nhất tại mỗi lượt.",
+		}
+	case 3:
+		return []string{
+			"Đọc bản đồ thành lưới và liệt kê tọa độ các cây.",
+			"Phần Một duyệt các cặp cây theo hàng, kiểm tra hai cột tương ứng để đếm hình vuông thẳng hàng.",
+			"Phần Hai coi mỗi cặp cây là một đường chéo, suy ra hai góc còn lại và chia đôi số cạnh chéo để mỗi hình vuông xoay chỉ được đếm một lần.",
+		}
+	case 4:
+		return []string{
+			"Xác định chu kỳ chỉ dẫn nhỏ nhất sao cho các màu đã biết tại những vị trí cùng số dư theo chu kỳ phải trùng nhau.",
+			"Phần Một tính chu kỳ nhỏ nhất cho từng dòng rồi cộng lại.",
+			"Phần Hai bỏ hết ký tự xuống dòng, ghép thành một barcode duy nhất rồi lặp lại cùng phép tính.",
+		}
+	case 5:
+		return []string{
+			"Mở rộng từng lớp giá trị từ 0 bằng tất cả các nút hợp lệ, không thăm lại giá trị đã có.",
+			"Phần Một dừng sau ba lớp bấm và cộng các giá trị khác nhau nhận được.",
+			"Phần Hai chạy đến khi đạt điểm cố định trong giới hạn bốn chữ số, coi lần bấm vượt giới hạn là không đổi giá trị.",
+		}
+	case 6:
+		return []string{
+			"Đọc các dây nối như đồ thị vô hướng có trọng số và kiểm tra mọi cạnh nối hai đèn kề nhau theo phương ngang hoặc dọc.",
+			"Dựng lại tọa độ lưới từ khoảng cách tới hai góc kề nhau, rồi tìm đèn trung tâm.",
+			"Phần Hai thử tám phép đối xứng của hình vuông cùng phép tịnh tiến cố định bởi các đèn mốc, sau đó đọc tọa độ đèn cần tìm.",
+		}
+	case 7:
+		return []string{
+			"Lưu tọa độ ở dạng nhân đôi để biểu diễn chính xác offset và nửa khoảng cách.",
+			"Mỗi chỉ dẫn tạo một phương trình tuyến tính; giải hệ phương trình để tìm các vị trí.",
+			"Phần Một đọc vị trí SHOVEL; Phần Hai đọc vị trí có tên X, chỉ báo kết quả khi biến mục tiêu không phụ thuộc biến tự do.",
+		}
+	default:
+		return []string{
+			"Đọc kỹ đề bài, xác định dữ liệu đầu vào, các ràng buộc và hai câu hỏi của Phần Một và Phần Hai.",
+			"Tách bài toán thành các bước nhỏ, kiểm tra bằng ví dụ trong đề rồi tối ưu theo kích thước dữ liệu thực tế.",
+			"Bộ giải CLI cho ngày này chưa được bổ sung; trang sẽ được cập nhật khi có thuật toán tương ứng.",
+		}
+	}
+}
+
+const explainPageCSS = `:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;background:#0b0f14;color:#d8dee9;font-family:"SFMono-Regular",Menlo,Monaco,Consolas,"Liberation Mono",monospace;line-height:1.65}
+.window{width:min(920px,100%);border:1px solid #2a3441;border-radius:12px;background:#11161d;box-shadow:0 24px 80px rgba(0,0,0,.55);overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid #26303c;background:#171e27}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.red{background:#ff5f57}.yellow{background:#febc2e}.green{background:#28c840}
+.title{margin-left:10px;color:#8b98a8;font-size:12px}
+.screen{padding:26px 30px 32px}
+.prompt{margin:0 0 22px;color:#7f8b9a;font-size:13px}
+.prompt b{color:#8bd5a0;font-weight:600}
+h1{margin:0 0 8px;font-size:clamp(24px,4vw,38px);line-height:1.2;color:#f3f6fa}
+h1 span{display:block;margin-top:8px;color:#8b98a8;font-size:14px;font-weight:400}
+.tag{margin:0 0 28px;color:#9aa7b6}
+section{margin-top:26px;padding-top:22px;border-top:1px solid #232d39}
+h2{margin:0 0 12px;font-size:17px;color:#8bd5a0}
+ol{margin:0;padding-left:24px}
+li{margin:8px 0}
+pre{white-space:pre-wrap;word-wrap:break-word;margin:0;padding:16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-size:13px;line-height:1.6;overflow:auto;max-height:52vh}
+.back{margin:28px 0 0}
+a{color:#79b8ff;text-decoration:none}
+a:hover{text-decoration:underline}
+@media(max-width:560px){.screen{padding:20px 18px 26px}body{padding:16px 8px}}`
+
+// buildExplainPage returns a self-contained Vietnamese page. The puzzle text
+// is escaped because it comes from an external HTML page.
+func buildExplainPage(day int, puzzle string) string {
+	title := fmt.Sprintf("Ngày %d — Advent of Code %d", day, aocDayYear)
+	var out strings.Builder
+	out.WriteString("<!doctype html>\n<html lang=\"vi\">\n<head>\n")
+	out.WriteString("<meta charset=\"utf-8\">\n")
+	out.WriteString("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n")
+	fmt.Fprintf(&out, "<title>%s · aoc</title>\n", html.EscapeString(title))
+	out.WriteString("<style>")
+	out.WriteString(explainPageCSS)
+	out.WriteString("</style>\n</head>\n<body>\n<main class=\"window\">\n")
+	out.WriteString("<div class=\"bar\"><span class=\"dot red\"></span><span class=\"dot yellow\"></span><span class=\"dot green\"></span>")
+	fmt.Fprintf(&out, "<span class=\"title\">aoc — Ngày %d</span></div>\n", day)
+	out.WriteString("<div class=\"screen\">\n")
+	fmt.Fprintf(&out, "<p class=\"prompt\"><b>~ %%</b> aoc explain %d</p>\n", day)
+	fmt.Fprintf(&out, "<h1>Ngày %d<span>Advent of Code %d</span></h1>\n", day, aocDayYear)
+	out.WriteString("<p class=\"tag\">Tóm tắt đề bài và hướng giải bằng tiếng Việt.</p>\n")
+	out.WriteString("<section>\n<h2>Tóm tắt đề bài</h2>\n")
+	fmt.Fprintf(&out, "<p>%s</p>\n</section>\n", html.EscapeString(explainSummary(day)))
+	out.WriteString("<section>\n<h2>Hướng giải</h2>\n<ol>\n")
+	for _, step := range explainApproach(day) {
+		fmt.Fprintf(&out, "<li>%s</li>\n", html.EscapeString(step))
+	}
+	out.WriteString("</ol>\n</section>\n")
+	out.WriteString("<section>\n<h2>Nội dung gốc (tiếng Anh)</h2>\n<pre>")
+	out.WriteString(html.EscapeString(puzzle))
+	out.WriteString("</pre>\n</section>\n")
+	out.WriteString("<p class=\"back\"><a href=\"/\">← Danh sách ngày</a></p>\n")
+	out.WriteString("</div>\n</main>\n</body>\n</html>\n")
+	return out.String()
+}
+
+// renderIndexHTML lists every day in the index, but only links days that
+// already have a generated explain page.
+func renderIndexHTML(template, dir string) string {
+	var days strings.Builder
+	for day := 1; day <= aocDayCount; day++ {
+		if explainPageExists(dir, day) {
+			fmt.Fprintf(&days, "<li><a href=\"/day/%d\"><span class=\"num\">%02d</span><span class=\"label\">Ngày %d</span></a></li>\n", day, day, day)
+			continue
+		}
+		fmt.Fprintf(&days, "<li class=\"pending\"><span class=\"num\">%02d</span><span class=\"label\">Ngày %d</span></li>\n", day, day)
+	}
+	page := strings.Replace(template, explainIndexMarker, days.String(), 1)
+	if !strings.Contains(template, explainIndexMarker) {
+		page = strings.Replace(page, "</body>", days.String()+"</body>", 1)
+	}
+	return page
+}
+
+func writeExplainPage(dir string, day int, page string) error {
+	if day < 1 || day > aocDayCount {
+		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
+	}
+	return writeOwnerOnlyFile(explainPagePath(dir, day), []byte(page))
+}
+
+// generateExplainPage loads the puzzle from the cache or AoC, renders the
+// Vietnamese page and writes it as an owner-only file. Load errors stay
+// generic; write errors are replaced so a filesystem path is never printed.
+func generateExplainPage(ctx context.Context, opts explainOptions) error {
+	text, _, err := loadDay(ctx, dayOptions{
+		Cookie:    opts.Cookie,
+		CachePath: opts.CachePath,
+		Refresh:   opts.Refresh,
+		Now:       opts.Now,
+		Client:    opts.Client,
+		BaseURL:   opts.BaseURL,
+		Year:      opts.Year,
+		Day:       opts.Day,
+	})
+	if err != nil {
+		return err
+	}
+	page := buildExplainPage(opts.Day, text)
+	if err := writeExplainPage(opts.OutputDir, opts.Day, page); err != nil {
+		return errors.New("could not write the explain page")
+	}
+	return nil
+}
+
+func printExplainUsage() {
+	fmt.Println("usage: aoc explain <n> [--refresh]")
+	fmt.Println("Generates the Vietnamese page at /day/<n> for Advent of Code 2026 day <n> (1-25).")
+	fmt.Println("It uses the cached puzzle or fetches it with the saved session cookie.")
+	fmt.Println("With --refresh, bypass the one-hour puzzle cache and fetch the page again.")
+	fmt.Println("The page is written as an owner-only file and is linked from the index.")
+}
+
+func parseExplainArgs(args []string) (int, bool, bool, error) {
+	return parseDayFlags(args)
+}
+
+func runExplain(args []string) {
+	day, refresh, help, err := parseExplainArgs(args)
+	if help {
+		printExplainUsage()
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printExplainUsage()
+		os.Exit(2)
+	}
+
+	cookie, err := readSessionCookieFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file.")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	if err := generateExplainPage(ctx, explainOptions{
+		Cookie:    cookie,
+		CachePath: dayCachePath(day),
+		OutputDir: explainDir(),
+		Refresh:   refresh,
+		Day:       day,
+	}); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Printf("Đã tạo trang /day/%d\n", day)
+}
+
 // noDirFS wraps an fs.FS so directory opens fail, which disables directory
 // listings while still serving individual files from the embedded static tree.
 type noDirFS struct{ fs fs.FS }
@@ -3273,6 +3544,10 @@ func (n noDirFS) Open(name string) (fs.File, error) {
 }
 
 func newHandler() http.Handler {
+	return newHandlerAt(explainDir())
+}
+
+func newHandlerAt(explainBaseDir string) http.Handler {
 	staticContent, err := fs.Sub(staticFS, "static")
 	if err != nil {
 		log.Fatalf("static fs: %v", err)
@@ -3282,6 +3557,11 @@ func newHandler() http.Handler {
 		log.Fatalf("read index.html: %v", err)
 	}
 	fileServer := http.FileServer(http.FS(noDirFS{staticContent}))
+	serveIndex := func(w http.ResponseWriter) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, renderIndexHTML(string(indexHTML), explainBaseDir))
+	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", handleHealthz)
@@ -3290,19 +3570,18 @@ func newHandler() http.Handler {
 	mux.HandleFunc("GET /agent-hub/archive.txt", handleAgentHubArchive)
 	mux.HandleFunc("GET /agent-hub/{token}", handleAgentHubToken)
 	mux.HandleFunc("GET /agent-hub/{token}/", handleAgentHubToken)
+	mux.HandleFunc("GET /day/{day}", func(w http.ResponseWriter, r *http.Request) {
+		handleExplainDayAt(w, r, explainBaseDir)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" || r.URL.Path == "/index.html" {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(indexHTML)
+			serveIndex(w)
 			return
 		}
 		raw := r.URL.Path
 		rel := strings.TrimPrefix(path.Clean(raw), "/")
 		if rel == "" || rel == "." {
-			w.Header().Set("Content-Type", "text/html; charset=utf-8")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write(indexHTML)
+			serveIndex(w)
 			return
 		}
 		for _, seg := range strings.Split(rel, "/") {
@@ -3325,6 +3604,24 @@ func newHandler() http.Handler {
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func handleExplainDayAt(w http.ResponseWriter, r *http.Request, dir string) {
+	day, err := parseDayArg(r.PathValue("day"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	data, err := os.ReadFile(explainPagePath(dir, day))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(data)
 }
 
 func handleHealthz(w http.ResponseWriter, r *http.Request) {

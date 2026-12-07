@@ -8,19 +8,20 @@
 ## Active
 
 - Status: idle
-- Last task: Daily timer for day 8 and later submissions (done)
-- Commit: 23afa1e (daily)
+- Last task: Vietnamese explain pages and conditional day index (done)
+- Commit: pending (explain)
 
 ## Goal
 
 Run aoc as a standalone Go HTTP app on a Unix socket behind Nginx at
 aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
 read-only local agent hub. Also provide stdlib-only `aoc leaderboard`,
-`aoc day`, `aoc input`, `aoc solve`, `aoc submit`, `aoc daily` and `aoc wizard`
-CLIs that cache the configured Advent of Code private leaderboard, fetch and
-summarize a day puzzle, fetch and solve both parts of a day input, submit both
-parts only inside OpenCode, check for new days from day 8 on a daily 12:00
-timer and save the session cookie in an owner-only file.
+`aoc day`, `aoc input`, `aoc solve`, `aoc submit`, `aoc daily`, `aoc explain`
+and `aoc wizard` CLIs that cache the configured Advent of Code private
+leaderboard, fetch and summarize a day puzzle, fetch and solve both parts of a
+day input, submit both parts only inside OpenCode, check for new days from day
+8 on a daily 12:00 timer, generate Vietnamese puzzle summaries and solution
+explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Direction
 
@@ -105,6 +106,11 @@ timer and save the session cookie in an owner-only file.
   `--run` invokes `opencode run "./aoc submit <day>"`; `--wait` repeats at
   12:00 local time. Errors stay generic and command output is discarded, so
   cookies, response bodies and filesystem paths never reach the terminal.
+- Added `aoc explain <n>`: validates days 1-25, reuses the cached or freshly
+  fetched puzzle and the Day 1-7 solver context, writes an owner-only
+  Vietnamese page served at /day/<n>, and keeps the macOS-terminal index
+  listing every day while linking only generated pages. Errors stay generic,
+  and generated files are mode 0600.
 
 ## Standing knowledge
 
@@ -188,12 +194,19 @@ Constraints: <limits, or none>
   once at startup and then at 12:00 local time. `--run` launches
   `opencode run "./aoc submit <day>"` with output discarded, so secrets,
   response bodies and filesystem paths stay hidden.
+- The explain command validates days 1-25, loads the puzzle through the same
+  one-hour cache or fetch path, and writes a self-contained Vietnamese page
+  under an owner-only generated directory. The index scans that directory on
+  each request, lists all 25 days, and turns only generated days into links.
+  The page escapes external puzzle text and stays read-only: no dispatch, no
+  cookie or path in the page or errors.
 
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily and wizard CLIs
-- main_test.go - handler, schema, leaderboard, day, input, solver, submit, daily and wizard tests
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily, explain and wizard CLIs
+- main_test.go - handler, schema, leaderboard, day, input, solver, submit, daily, explain and wizard tests
+- static/index.html - macOS terminal index listing days with conditional links
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
@@ -208,8 +221,9 @@ Constraints: <limits, or none>
   One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)
+- Generate a Vietnamese summary and solution page at /day/<n>, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
 - Save the session cookie -> main.go (`wizard` command)
-- Leaderboard, day, input, solver, submit, daily and wizard tests -> main_test.go
+- Leaderboard, day, input, solver, submit, daily, explain and wizard tests -> main_test.go
 - Change schema -> schema.sql
 
 ## Archive

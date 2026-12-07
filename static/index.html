@@ -1,10 +1,51 @@
 <!doctype html>
-<html lang="en">
+<html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>aoc</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>aoc · Advent of Code 2026</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;background:#0b0f14;color:#d8dee9;font-family:"SFMono-Regular",Menlo,Monaco,Consolas,"Liberation Mono",monospace;line-height:1.65}
+.window{width:min(920px,100%);border:1px solid #2a3441;border-radius:12px;background:#11161d;box-shadow:0 24px 80px rgba(0,0,0,.55);overflow:hidden}
+.bar{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid #26303c;background:#171e27}
+.dot{width:12px;height:12px;border-radius:50%;display:inline-block}
+.red{background:#ff5f57}.yellow{background:#febc2e}.green{background:#28c840}
+.title{margin-left:10px;color:#8b98a8;font-size:12px}
+.screen{padding:26px 30px 32px}
+.prompt{margin:0 0 22px;color:#7f8b9a;font-size:13px}
+.prompt b{color:#8bd5a0;font-weight:600}
+h1{margin:0 0 8px;font-size:clamp(24px,4vw,38px);line-height:1.2;color:#f3f6fa}
+h1 span{display:block;margin-top:8px;color:#8b98a8;font-size:14px;font-weight:400}
+.tag{margin:0 0 28px;color:#9aa7b6}
+h2{margin:0 0 14px;font-size:17px;color:#8bd5a0}
+.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.grid li a,.grid li.pending{display:flex;align-items:center;gap:10px;padding:11px 13px;border:1px solid #26303c;border-radius:8px;background:#0c1117;text-decoration:none}
+.grid li a:hover{border-color:#79b8ff;background:#101a24}
+.num{color:#8bd5a0;font-weight:600}
+.label{color:#c7d0db}
+.grid li.pending{color:#637080;border-style:dashed}
+.grid li.pending .num{color:#4f5b69}
+.hint{margin:18px 0 0;color:#7f8b9a;font-size:13px}
+a{color:#79b8ff;text-decoration:none}
+a:hover{text-decoration:underline}
+@media(max-width:560px){.screen{padding:20px 18px 26px}body{padding:16px 8px}}
+</style>
 </head>
 <body>
-<h1>aoc</h1>
+<main class="window">
+<div class="bar"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span><span class="title">aoc — Advent of Code 2026</span></div>
+<div class="screen">
+<p class="prompt"><b>~ %</b> aoc explain &lt;ngày&gt;</p>
+<h1>aoc<span>Advent of Code 2026 · Tóm tắt đề bài và hướng giải</span></h1>
+<p class="tag">Các ngày đã tạo nội dung sẽ mở được liên kết.</p>
+<h2>Danh sách ngày</h2>
+<ul class="grid" id="days">
+<!-- DAYS -->
+</ul>
+<p class="hint">Dùng <code>./aoc explain &lt;ngày&gt;</code> để tạo hoặc cập nhật một trang ngày.</p>
+</div>
+</main>
 </body>
 </html>
