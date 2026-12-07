@@ -18,7 +18,7 @@ APP_DOMAIN="aoc.sondoha.com"
   printf '\n## Roles\n\n'
   printf -- '- Human owner: operator\n- Agent: coding agent\n'
   printf '\n## Active\n\n'
-  printf 'status: idle\nlast task: Day 3 tree-corner square solver (done)\nowner: operator\n'
+  printf 'status: idle\nlast task: Day 3 Parts One and Two solver (done)\nowner: operator\n'
   printf '\n## Direction\n\n'
   printf -- '- Open items: None.\n'
   printf '\n## Recent memory\n\n'

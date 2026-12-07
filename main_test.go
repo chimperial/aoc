@@ -1437,8 +1437,66 @@ func TestSolveDay3Examples(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: solve failed: %v", tc.name, err)
 		}
-		if solution.Squares != tc.want {
-			t.Fatalf("%s: squares = %d, want %d", tc.name, solution.Squares, tc.want)
+		if solution.PartOne != tc.want {
+			t.Fatalf("%s: part one squares = %d, want %d", tc.name, solution.PartOne, tc.want)
+		}
+	}
+}
+
+func TestSolveDay3PartTwoExamples(t *testing.T) {
+	cases := []struct {
+		name string
+		grid string
+		want int64
+	}{
+		{
+			"axis-aligned square",
+			"#...#\n.....\n.....\n.....\n#...#",
+			1,
+		},
+		{
+			"rotated square",
+			".#...\n....#\n.....\n#....\n...#.",
+			1,
+		},
+		{
+			"diamond",
+			"..#..\n.....\n#...#\n.....\n..#..",
+			1,
+		},
+		{
+			"large rotated square",
+			"....#..\n.......\n#......\n.......\n......#\n.......\n..#....",
+			1,
+		},
+		{
+			"three by three points",
+			"#..#..#\n.......\n.......\n#..#..#\n.......\n.......\n#..#..#",
+			6,
+		},
+		{
+			"rotated and aligned",
+			"..#....\n....#..\n.#....#\n...#...\n#....#.\n..#....\n....#..",
+			6,
+		},
+		{
+			"mixed five",
+			"#.###\n.##.#\n##.##\n.#.#.\n.##.#",
+			5,
+		},
+		{
+			"full seven by seven",
+			"#######\n#######\n#######\n#######\n#######\n#######\n#######",
+			196,
+		},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay3(tc.grid)
+		if err != nil {
+			t.Fatalf("%s: solve failed: %v", tc.name, err)
+		}
+		if solution.PartTwo != tc.want {
+			t.Fatalf("%s: part two squares = %d, want %d", tc.name, solution.PartTwo, tc.want)
 		}
 	}
 }
@@ -1452,13 +1510,13 @@ func TestSolveDay3RejectsInvalidInput(t *testing.T) {
 }
 
 func TestDay3SummaryHeader(t *testing.T) {
-	out := day3Summary(day3Solution{Squares: 7}, false)
-	for _, want := range []string{"day 3 solution", "squares: 7"} {
+	out := day3Summary(day3Solution{PartOne: 7, PartTwo: 11}, false)
+	for _, want := range []string{"day 3 solution", "part one squares: 7", "part two squares: 11"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("day 3 summary missing %q:\n%s", want, out)
 		}
 	}
-	if cachedOut := day3Summary(day3Solution{Squares: 7}, true); !strings.Contains(cachedOut, "(cached)") {
+	if cachedOut := day3Summary(day3Solution{PartOne: 7, PartTwo: 11}, true); !strings.Contains(cachedOut, "(cached)") {
 		t.Fatalf("cached day 3 summary missing cache marker:\n%s", cachedOut)
 	}
 }

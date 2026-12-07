@@ -1119,7 +1119,8 @@ type day2Solution struct {
 }
 
 type day3Solution struct {
-	Squares int64
+	PartOne int64
+	PartTwo int64
 }
 
 type idCount struct {
@@ -1135,7 +1136,7 @@ func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1|2|3 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance) or day 3 (tree-corner squares).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance) or day 3 (axis-aligned and rotated tree-corner squares).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1282,7 +1283,8 @@ func day3Summary(solution day3Solution, cached bool) string {
 	if cached {
 		out.WriteString("(cached)\n")
 	}
-	fmt.Fprintf(&out, "squares: %d\n", solution.Squares)
+	fmt.Fprintf(&out, "part one squares: %d\n", solution.PartOne)
+	fmt.Fprintf(&out, "part two squares: %d\n", solution.PartTwo)
 	return out.String()
 }
 
@@ -1416,9 +1418,10 @@ func day2Step(target, position int) int {
 	return step
 }
 
-// solveDay3 counts grid-aligned squares whose four corners are all trees. The
-// grid must be rectangular and contain only # and ., and every row is read
-// exactly as given.
+// solveDay3 counts squares whose four corners are all trees. Part One counts
+// grid-aligned squares, while Part Two also allows rotated squares. The grid
+// must be rectangular and contain only # and ., and every row is read exactly
+// as given.
 func solveDay3(text string) (day3Solution, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
@@ -1443,19 +1446,57 @@ func solveDay3(text string) (day3Solution, error) {
 	}
 
 	rows, cols := len(grid), len(grid[0])
-	var squares int64
+	var partOne int64
 	for top := 0; top < rows; top++ {
 		for size := 1; top+size < rows; size++ {
 			bottom := top + size
 			for left := 0; left+size < cols; left++ {
 				if grid[top][left] == '#' && grid[top][left+size] == '#' &&
 					grid[bottom][left] == '#' && grid[bottom][left+size] == '#' {
-					squares++
+					partOne++
 				}
 			}
 		}
 	}
-	return day3Solution{Squares: squares}, nil
+
+	trees := make([][]bool, rows)
+	points := make([][2]int, 0)
+	for r := 0; r < rows; r++ {
+		trees[r] = make([]bool, cols)
+		for c := 0; c < cols; c++ {
+			if grid[r][c] == '#' {
+				trees[r][c] = true
+				points = append(points, [2]int{r, c})
+			}
+		}
+	}
+
+	// Treat every pair of trees as a diagonal. The other two corners are fixed
+	// by the midpoint and half-turn of that diagonal, so each square is found
+	// once for each of its two diagonals.
+	var diagonals int64
+	for i := 0; i < len(points); i++ {
+		r1, c1 := points[i][0], points[i][1]
+		for j := i + 1; j < len(points); j++ {
+			r2, c2 := points[j][0], points[j][1]
+			sumR, sumC := r1+r2, c1+c2
+			dR, dC := r2-r1, c2-c1
+			br, bc := sumR-dC, sumC+dR
+			dr, dc := sumR+dC, sumC-dR
+			if br%2 != 0 || bc%2 != 0 || dr%2 != 0 || dc%2 != 0 {
+				continue
+			}
+			br, bc, dr, dc = br/2, bc/2, dr/2, dc/2
+			if br < 0 || br >= rows || bc < 0 || bc >= cols ||
+				dr < 0 || dr >= rows || dc < 0 || dc >= cols {
+				continue
+			}
+			if trees[br][bc] && trees[dr][dc] {
+				diagonals++
+			}
+		}
+	}
+	return day3Solution{PartOne: partOne, PartTwo: diagonals / 2}, nil
 }
 
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
