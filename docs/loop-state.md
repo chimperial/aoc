@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: OpenCode-restricted submit CLI (done)
-- Commit: 4c89a96 (submit)
+- Commit: 2ba819f (submit)
 
 ## Goal
 
