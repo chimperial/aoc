@@ -9,6 +9,7 @@
 
 - Status: idle
 - Last task: Day 3 tree-corner square solver (done)
+- Commit: ba65e9a (feature), 64d258a (solve usage)
 
 ## Goal
 
