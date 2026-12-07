@@ -206,7 +206,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc wizard")
 }
@@ -1143,6 +1143,19 @@ type day4Solution struct {
 	PartTwo int64
 }
 
+type day5Solution struct {
+	PartOne int64
+	PartTwo int64
+}
+
+// day5Button is one fancy microwave button. The kind selects the operation and
+// a and b hold its numeric arguments.
+type day5Button struct {
+	kind byte
+	a    int64
+	b    int64
+}
+
 type idCount struct {
 	ID    int64
 	Count int
@@ -1154,9 +1167,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares) or day 4 (shortest barcode printer instructions per line and for the whole document).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document) or day 5 (sum of every microwave value reachable within the press limit).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1201,8 +1214,8 @@ func runInputCommand(args []string, solveOnly bool) {
 		printInputUsage()
 		os.Exit(2)
 	}
-	if solve && day != 1 && day != 2 && day != 3 && day != 4 {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3 and 4 have solvers")
+	if solve && !dayHasSolver(day) {
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4 and 5 have solvers")
 		os.Exit(2)
 	}
 
@@ -1259,6 +1272,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day4Summary(solution, cached))
+	case 5:
+		solution, err := solveDay5(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day5Summary(solution, cached))
 	}
 }
 
@@ -1323,6 +1343,17 @@ func day4Summary(solution day4Solution, cached bool) string {
 	}
 	fmt.Fprintf(&out, "part one instructions: %d\n", solution.PartOne)
 	fmt.Fprintf(&out, "part two instructions: %d\n", solution.PartTwo)
+	return out.String()
+}
+
+func day5Summary(solution day5Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 5 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one sum: %d\n", solution.PartOne)
+	fmt.Fprintf(&out, "part two sum: %d\n", solution.PartTwo)
 	return out.String()
 }
 
@@ -1608,6 +1639,217 @@ func day4Instructions(barcode string) (int, error) {
 	return 0, errors.New("day 4 barcode has no valid instruction sequence")
 }
 
+// solveDay5 parses the fancy microwave buttons and sums every distinct value
+// reachable from 0. Part One allows three presses; Part Two allows any number
+// of presses on the four-digit screen.
+func solveDay5(text string) (day5Solution, error) {
+	buttons, err := parseDay5Buttons(text)
+	if err != nil {
+		return day5Solution{}, err
+	}
+	return day5Solution{
+		PartOne: day5ReachableSum(buttons, 3),
+		PartTwo: day5ClosureSum(buttons),
+	}, nil
+}
+
+// parseDay5Buttons reads one bracketed button per token and validates its
+// operation. Unknown or malformed buttons are rejected instead of ignored.
+func parseDay5Buttons(text string) ([]day5Button, error) {
+	tokens := strings.Fields(text)
+	if len(tokens) == 0 {
+		return nil, errors.New("day 5 input has no buttons")
+	}
+	buttons := make([]day5Button, 0, len(tokens))
+	for _, token := range tokens {
+		if len(token) < 3 || token[0] != '[' || token[len(token)-1] != ']' {
+			return nil, errors.New("day 5 buttons must be bracketed")
+		}
+		inner := token[1 : len(token)-1]
+		button, err := parseDay5Button(inner)
+		if err != nil {
+			return nil, err
+		}
+		buttons = append(buttons, button)
+	}
+	return buttons, nil
+}
+
+func parseDay5Button(inner string) (day5Button, error) {
+	switch inner {
+	case "oct":
+		return day5Button{kind: 'o'}, nil
+	case "bksp":
+		return day5Button{kind: 'b'}, nil
+	}
+	if strings.HasPrefix(inner, "*") {
+		a, err := parseDay5Number(inner[1:])
+		if err != nil {
+			return day5Button{}, err
+		}
+		return day5Button{kind: 'm', a: a}, nil
+	}
+	if strings.HasPrefix(inner, "/") {
+		a, err := parseDay5Number(inner[1:])
+		if err != nil {
+			return day5Button{}, err
+		}
+		if a == 0 {
+			return day5Button{}, errors.New("day 5 divide button cannot divide by zero")
+		}
+		return day5Button{kind: 'q', a: a}, nil
+	}
+	if idx := strings.Index(inner, "->"); idx >= 0 {
+		a, err := parseDay5Number(inner[:idx])
+		if err != nil {
+			return day5Button{}, err
+		}
+		b, err := parseDay5Number(inner[idx+2:])
+		if err != nil {
+			return day5Button{}, err
+		}
+		return day5Button{kind: 'r', a: a, b: b}, nil
+	}
+	a, err := parseDay5Number(inner)
+	if err != nil {
+		return day5Button{}, err
+	}
+	return day5Button{kind: 'd', a: a}, nil
+}
+
+func parseDay5Number(text string) (int64, error) {
+	if text == "" {
+		return 0, errors.New("day 5 button is missing a number")
+	}
+	for i := 0; i < len(text); i++ {
+		if text[i] < '0' || text[i] > '9' {
+			return 0, errors.New("day 5 button numbers must be digits")
+		}
+	}
+	value, err := strconv.ParseInt(text, 10, 64)
+	if err != nil {
+		return 0, errors.New("day 5 button number is too large")
+	}
+	return value, nil
+}
+
+// day5ReachableSum sums each distinct value reachable in at most limit presses.
+// It expands one press layer at a time and never revisits a value, because the
+// first layer that reaches a value leaves the most presses for its descendants.
+func day5ReachableSum(buttons []day5Button, limit int) int64 {
+	seen := map[int64]struct{}{0: {}}
+	frontier := []int64{0}
+	var sum int64
+	for press := 0; press < limit; press++ {
+		next := make([]int64, 0, len(frontier)*len(buttons))
+		for _, value := range frontier {
+			for _, button := range buttons {
+				result, ok := button.apply(value)
+				if !ok {
+					continue
+				}
+				if _, ok := seen[result]; ok {
+					continue
+				}
+				seen[result] = struct{}{}
+				sum += result
+				next = append(next, result)
+			}
+		}
+		frontier = next
+	}
+	return sum
+}
+
+// day5MaxDisplay is the largest value the four-digit screen can show. A button
+// whose result would exceed it does nothing, so only values up to the limit
+// enter the closure.
+const day5MaxDisplay = 9999
+
+// day5ClosureSum sums every distinct value reachable with any number of presses
+// while the screen stays within four digits.
+func day5ClosureSum(buttons []day5Button) int64 {
+	seen := map[int64]struct{}{0: {}}
+	frontier := []int64{0}
+	var sum int64
+	for len(frontier) > 0 {
+		next := make([]int64, 0, len(frontier)*len(buttons))
+		for _, value := range frontier {
+			for _, button := range buttons {
+				result, ok := button.apply(value)
+				if !ok || result > day5MaxDisplay {
+					continue
+				}
+				if _, ok := seen[result]; ok {
+					continue
+				}
+				seen[result] = struct{}{}
+				sum += result
+				next = append(next, result)
+			}
+		}
+		frontier = next
+	}
+	return sum
+}
+
+// apply returns the displayed value after one press. A false result means the
+// press would overflow, so that transition is skipped.
+func (b day5Button) apply(value int64) (int64, bool) {
+	switch b.kind {
+	case 'd':
+		digits := strconv.FormatInt(value, 10) + strconv.FormatInt(b.a, 10)
+		if value == 0 {
+			digits = strconv.FormatInt(b.a, 10)
+		}
+		result, err := strconv.ParseInt(digits, 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		return result, true
+	case 'm':
+		return day5Mul(value, b.a)
+	case 'q':
+		return value / b.a, true
+	case 'r':
+		return day5Replace(value, b.a, b.b)
+	case 'o':
+		return day5Octal(value)
+	case 'b':
+		return value / 10, true
+	}
+	return 0, false
+}
+
+func day5Mul(value, factor int64) (int64, bool) {
+	if value == 0 || factor == 0 {
+		return 0, true
+	}
+	result := value * factor
+	if result/factor != value {
+		return 0, false
+	}
+	return result, true
+}
+
+func day5Replace(value, from, to int64) (int64, bool) {
+	replaced := strings.ReplaceAll(strconv.FormatInt(value, 10), strconv.FormatInt(from, 10), strconv.FormatInt(to, 10))
+	result, err := strconv.ParseInt(replaced, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return result, true
+}
+
+func day5Octal(value int64) (int64, bool) {
+	digits := strconv.FormatInt(value, 8)
+	result, err := strconv.ParseInt(digits, 10, 64)
+	if err != nil {
+		return 0, false
+	}
+	return result, true
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -1768,13 +2010,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 4
+	return day >= 1 && day <= 5
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3 and 4 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4 and 5 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1798,7 +2040,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3 and 4 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4 and 5 have solvers")
 		os.Exit(2)
 	}
 
@@ -1880,6 +2122,15 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 		}, nil
 	case 4:
 		solution, err := solveDay4(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
+			{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)},
+		}, nil
+	case 5:
+		solution, err := solveDay5(input)
 		if err != nil {
 			return nil, err
 		}

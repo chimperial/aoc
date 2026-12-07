@@ -1590,6 +1590,72 @@ func TestDay4SummaryHeader(t *testing.T) {
 	}
 }
 
+func TestSolveDay5PartOneExamples(t *testing.T) {
+	cases := []struct {
+		name    string
+		buttons string
+		want    int64
+	}{
+		{"puzzle example", "[9] [*9] [/2] [1->9] [oct] [bksp]", 4268},
+		{"no buttons pressed only", "[bksp]", 0},
+		{"single digit", "[1]", 123},
+		{"repeat digit", "[5]", 615},
+		{"replace zero", "[0->8]", 8},
+		{"multiply zero", "[*3]", 0},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay5(tc.buttons)
+		if err != nil {
+			t.Fatalf("%s: solve failed: %v", tc.name, err)
+		}
+		if solution.PartOne != tc.want {
+			t.Fatalf("%s: part one sum = %d, want %d", tc.name, solution.PartOne, tc.want)
+		}
+	}
+}
+
+func TestSolveDay5PartTwoExamples(t *testing.T) {
+	cases := []struct {
+		name    string
+		buttons string
+		want    int64
+	}{
+		{"puzzle example", "[9] [*9] [/2] [1->9] [oct] [bksp]", 35332647},
+		{"no growth", "[bksp]", 0},
+		{"repeat digit stops at four digits", "[5]", 6170},
+		{"multiply zero", "[*3]", 0},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay5(tc.buttons)
+		if err != nil {
+			t.Fatalf("%s: solve failed: %v", tc.name, err)
+		}
+		if solution.PartTwo != tc.want {
+			t.Fatalf("%s: part two sum = %d, want %d", tc.name, solution.PartTwo, tc.want)
+		}
+	}
+}
+
+func TestSolveDay5RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{"", "   \n", "9", "[]", "[x]", "[*]", "[/0]", "[1-9]"} {
+		if _, err := solveDay5(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay5SummaryHeader(t *testing.T) {
+	out := day5Summary(day5Solution{PartOne: 4268, PartTwo: 29}, false)
+	for _, want := range []string{"day 5 solution", "part one sum: 4268", "part two sum: 29"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 5 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day5Summary(day5Solution{PartOne: 4268, PartTwo: 29}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 5 summary missing cache marker:\n%s", cachedOut)
+	}
+}
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }

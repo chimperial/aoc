@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Day 4 barcode solvers and submission (done)
-- Commit: f85a899 (day 4)
+- Last task: Day 5 microwave reachable-value solvers and submission (done)
+- Commit: see `git log -1` (day 5)
 
 ## Goal
 
@@ -78,6 +78,13 @@ inside OpenCode, and save the session cookie in an owner-only file.
   shortest instruction period for the single giant barcode.
 - Extended `aoc submit` to day 4 and classified the "already complete" level
   response as already solved, so a rerun continues to the next part.
+- Added `aoc solve 5` Part One: parses bracketed append, multiply, divide,
+  replace, octal and backspace buttons, expands three press layers from 0, and
+  sums every distinct reachable value once.
+- Extended `aoc solve 5` with Part Two: explores the full closure of values up
+  to the four-digit screen limit, treating an over-limit press as no change, and
+  sums every reachable value.
+- Extended `aoc submit` to day 5; both parts submitted correctly.
 
 ## Standing knowledge
 
@@ -141,6 +148,10 @@ Constraints: <limits, or none>
   where every known color at positions sharing a residue modulo k agrees;
   Part One sums that period per line and Part Two first removes all line
   breaks and solves the single giant barcode.
+- The day 5 solver validates every bracketed button, expands one press layer
+  at a time without revisiting values, and sums each distinct reachable value.
+  Part One stops after three presses; Part Two runs the closure while the
+  value stays at or below 9999, where an over-limit press does nothing.
 
 ### Folder map
 
@@ -157,8 +168,8 @@ Constraints: <limits, or none>
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
-  day 3 Parts One/Two or day 4 Parts One/Two -> main.go (`input` and `solve`
-  commands)
+  day 3 Parts One/Two, day 4 Parts One/Two or day 5 Parts One/Two -> main.go
+  (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver, submit and wizard tests -> main_test.go

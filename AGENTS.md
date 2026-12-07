@@ -21,7 +21,7 @@ schema.sql.
 - main.go — `app`, `hub`, `health`, `leaderboard`, `day`, `input`, `solve`, `submit`, `wizard` areas: Unix socket server, /healthz, read-only agent hub and CLIs
 - static/ — `ui` area: embedded static files served at /
 - schema.sql — `data` area: embedded additive SQLite schema
-- main_test.go — `verify` area: handler, schema and CLI tests including input caching, the Day 1, Day 2, Day 3 and Day 4 solvers, and the OpenCode-gated submit command
+- main_test.go — `verify` area: handler, schema and CLI tests including input caching, the Day 1, Day 2, Day 3, Day 4 and Day 5 solvers, and the OpenCode-gated submit command
 - scripts/test.sh — `verify` area: tests, build and health check with PASS/FAIL
 - scripts/review.sh — `review` area: review snapshot with Done-when, summary, scope and owner decisions
 - scripts/build_hub_index.sh — `hub` area: regenerate docs/agent-hub/index.txt and archive.txt
@@ -38,8 +38,8 @@ schema.sql.
 - Leaderboard: `./aoc leaderboard [--refresh]`
 - Day puzzle: `./aoc day <n> [--refresh]`
 - Day input: `./aoc input <n> [--solve] [--refresh]`
-- Solve day 1, 2, 3 or 4: `./aoc solve <n> [--refresh]` (Day 1 most/least frequent IDs, Day 2 original and rearranged distance, Day 3 aligned and rotated tree-corner squares, Day 4 shortest barcode printer instructions per line and across the whole document)
-- Submit day 1, 2, 3 or 4: `./aoc submit <n> [--refresh]` (OpenCode only; reads the cached puzzle and input, solves both parts, and posts each part once)
+- Solve day 1, 2, 3, 4 or 5: `./aoc solve <n> [--refresh]` (Day 1 most/least frequent IDs, Day 2 original and rearranged distance, Day 3 aligned and rotated tree-corner squares, Day 4 shortest barcode printer instructions per line and across the whole document, Day 5 sums of reachable microwave values within three presses and with any number of presses)
+- Submit day 1, 2, 3, 4 or 5: `./aoc submit <n> [--refresh]` (OpenCode only; reads the cached puzzle and input, solves both parts, and posts each part once)
 - Session cookie wizard: `./aoc wizard`
 - Commit: `./scripts/commit.sh "<message>"`
 - Review: `./scripts/review.sh "<label>"`
