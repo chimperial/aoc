@@ -576,3 +576,295 @@ func TestLeaderboardSummaryOrder(t *testing.T) {
 		t.Fatalf("summary is not sorted by local score: %q", out)
 	}
 }
+
+const testDayHTML = `<!DOCTYPE html>
+<html>
+<head>
+<title>Day 1 - Advent of Code 2026</title>
+<style>.day-desc { color: red; }</style>
+<script>alert("secret-script")</script>
+</head>
+<body>
+<nav>navigation noise</nav>
+<main>
+<article class="day-desc">
+<h2>--- Day 1: Trebuchet?! ---</h2>
+<p>Something is wrong with global snow production &amp; we need <em>your</em> help.</p>
+<p>Find the two numbers &#39;first&#39; and last.</p>
+<pre><code>1abc2
+pqr3stu8vwx</code></pre>
+</article>
+<article class="day-desc">
+<h2>--- Part Two ---</h2>
+<p>Second part text.</p>
+</article>
+</main>
+</body>
+</html>`
+
+func TestDayArgValidation(t *testing.T) {
+	valid := map[string]int{
+		"1":    1,
+		"7":    7,
+		"25":   25,
+		" 12 ": 12,
+		"007":  7,
+	}
+	for raw, want := range valid {
+		day, err := parseDayArg(raw)
+		if err != nil {
+			t.Fatalf("day %q should be accepted: %v", raw, err)
+		}
+		if day != want {
+			t.Fatalf("day %q parsed as %d, want %d", raw, day, want)
+		}
+	}
+
+	for _, raw := range []string{"", "  ", "0", "-1", "+3", "26", "100", "abc", "1.5", "1 2"} {
+		if day, err := parseDayArg(raw); err == nil {
+			t.Fatalf("day %q should be rejected, got %d", raw, day)
+		}
+	}
+}
+
+func TestExtractPuzzleText(t *testing.T) {
+	text := extractPuzzleText(testDayHTML)
+	for _, want := range []string{
+		"--- Day 1: Trebuchet?! ---",
+		"global snow production & we need your help",
+		"Find the two numbers 'first' and last.",
+		"--- Part Two ---",
+		"Second part text.",
+		"1abc2",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("puzzle text missing %q:\n%s", want, text)
+		}
+	}
+	for _, unwanted := range []string{"<p>", "</article>", "alert(", "secret-script", "color: red", "navigation noise"} {
+		if strings.Contains(text, unwanted) {
+			t.Fatalf("puzzle text kept %q:\n%s", unwanted, text)
+		}
+	}
+}
+
+func TestExtractPuzzleTextFallbackMain(t *testing.T) {
+	text := extractPuzzleText(`<html><body><main><h1>Title</h1><p>Body &amp; more</p></main></body></html>`)
+	if text != "Title\n\nBody & more" {
+		t.Fatalf("fallback text = %q", text)
+	}
+}
+
+func TestExtractPuzzleTextRejectsNonPuzzlePage(t *testing.T) {
+	if text := extractPuzzleText(`<html><body><p>please log in</p></body></html>`); text != "" {
+		t.Fatalf("non-puzzle page produced text: %q", text)
+	}
+}
+
+func TestDayCacheFresh(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	if err := writeDayCache(cachePath, now, testDayHTML); err != nil {
+		t.Fatal("could not seed day cache")
+	}
+
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+	}))
+	defer server.Close()
+
+	text, cached, err := loadDay(context.Background(), dayOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Now:       now.Add(aocDayTTL - time.Second),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err != nil {
+		t.Fatalf("fresh cache load failed: %v", err)
+	}
+	if !cached {
+		t.Fatal("fresh cache was not used")
+	}
+	if requests != 0 {
+		t.Fatalf("network requests = %d, want 0", requests)
+	}
+	if !strings.Contains(text, "Trebuchet?!") {
+		t.Fatalf("fresh cache returned unexpected text: %q", text)
+	}
+}
+
+func TestDayCacheExpiredRefreshes(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	if err := writeDayCache(cachePath, now, "<html><body><p>stale</p></body></html>"); err != nil {
+		t.Fatal("could not seed day cache")
+	}
+
+	requests := 0
+	userAgent := ""
+	cookieHeader := ""
+	requestPath := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		userAgent = r.Header.Get("User-Agent")
+		cookieHeader = r.Header.Get("Cookie")
+		requestPath = r.URL.Path
+		_, _ = w.Write([]byte(testDayHTML))
+	}))
+	defer server.Close()
+
+	text, cached, err := loadDay(context.Background(), dayOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Now:       now.Add(aocDayTTL),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       2,
+	})
+	if err != nil {
+		t.Fatalf("expired cache load failed: %v", err)
+	}
+	if cached {
+		t.Fatal("expired cache was used")
+	}
+	if requests != 1 {
+		t.Fatalf("network requests = %d, want 1", requests)
+	}
+	if userAgent != aocDayAgent {
+		t.Fatalf("User-Agent = %q, want a clear app agent", userAgent)
+	}
+	if cookieHeader != "session=test-session" {
+		t.Fatal("request did not send the session cookie")
+	}
+	if requestPath != "/2026/day/2" {
+		t.Fatalf("request path = %q, want /2026/day/2", requestPath)
+	}
+	if !strings.Contains(text, "Trebuchet?!") {
+		t.Fatal("expired cache did not refresh from the network")
+	}
+	info, err := os.Stat(cachePath)
+	if err != nil {
+		t.Fatal("refreshed cache was not written")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("day cache mode = %04o, want 0600", perm)
+	}
+	if _, ok := readDayCache(cachePath, now.Add(aocDayTTL+time.Second), aocDayTTL); !ok {
+		t.Fatal("refreshed cache could not be read back")
+	}
+}
+
+func TestDayMissingCookie(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+	}))
+	defer server.Close()
+
+	_, _, err := loadDay(context.Background(), dayOptions{
+		CachePath: filepath.Join(t.TempDir(), "day.html"),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("missing cookie should fail")
+	}
+	if requests != 0 {
+		t.Fatalf("network requests = %d, want 0", requests)
+	}
+}
+
+func TestDayInvalidDay(t *testing.T) {
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+	}))
+	defer server.Close()
+
+	_, _, err := loadDay(context.Background(), dayOptions{
+		Cookie:    "test-session",
+		CachePath: filepath.Join(t.TempDir(), "day.html"),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       0,
+	})
+	if err == nil {
+		t.Fatal("day 0 should fail")
+	}
+	if requests != 0 {
+		t.Fatalf("network requests = %d, want 0", requests)
+	}
+}
+
+func TestDayNon200DoesNotLeak(t *testing.T) {
+	cookie := "super-secret-cookie"
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "denied body secret", http.StatusForbidden)
+	}))
+	defer server.Close()
+
+	_, _, err := loadDay(context.Background(), dayOptions{
+		Cookie:    cookie,
+		CachePath: cachePath,
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("non-200 response should fail")
+	}
+	if !strings.Contains(err.Error(), "403") {
+		t.Fatalf("error = %q, want status code", err)
+	}
+	if strings.Contains(err.Error(), cookie) {
+		t.Fatal("error leaked the session cookie")
+	}
+	if strings.Contains(err.Error(), cachePath) {
+		t.Fatal("error leaked the cache path")
+	}
+	if strings.Contains(err.Error(), "denied body secret") {
+		t.Fatal("error leaked the response body")
+	}
+	if _, statErr := os.Stat(cachePath); !os.IsNotExist(statErr) {
+		t.Fatal("a failed fetch wrote a cache file")
+	}
+}
+
+func TestDayInvalidPageDoesNotLeak(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("<html><body><p>please log in</p></body></html>"))
+	}))
+	defer server.Close()
+
+	_, _, err := loadDay(context.Background(), dayOptions{
+		Cookie:    "test-session",
+		CachePath: filepath.Join(t.TempDir(), "day.html"),
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err == nil {
+		t.Fatal("non-puzzle response should fail")
+	}
+	if !strings.Contains(strings.ToLower(err.Error()), "session") {
+		t.Fatalf("error = %q, want a session hint", err)
+	}
+	if strings.Contains(err.Error(), "please log in") {
+		t.Fatal("error leaked the response body")
+	}
+}
+
+func TestDaySummaryHeader(t *testing.T) {
+	out := daySummary(2, "Puzzle text.", true)
+	for _, want := range []string{"Advent of Code 2026 day 2", "(cached)", "Puzzle text."} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day summary missing %q:\n%s", want, out)
+		}
+	}
+}
+

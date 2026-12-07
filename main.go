@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"io/fs"
 	"log"
@@ -20,6 +21,7 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -59,6 +61,15 @@ const (
 	aocLeaderboardAgent   = "aoc.sondoha.com leaderboard CLI (+https://aoc.sondoha.com)"
 	aocLeaderboardMaxBody = 2 << 20
 	aocSessionMaxLen      = 4096
+
+	// day area: the CLI fetches one AoC puzzle page, extracts its readable text
+	// and caches the page in an owner-only file.
+	aocDayYear    = 2026
+	aocDayCount   = 25
+	aocDayBaseURL = "https://adventofcode.com"
+	aocDayTTL     = time.Hour
+	aocDayAgent   = "aoc.sondoha.com day CLI (+https://aoc.sondoha.com)"
+	aocDayMaxBody = 2 << 20
 )
 
 func main() {
@@ -83,6 +94,9 @@ func main() {
 			return
 		case "leaderboard":
 			runLeaderboard(os.Args[2:])
+			return
+		case "day":
+			runDay(os.Args[2:])
 			return
 		case "wizard":
 			runWizardCommand(os.Args[2:])
@@ -160,6 +174,7 @@ func main() {
 func printUsage() {
 	fmt.Println("usage: aoc agent-hub token|rotate")
 	fmt.Println("       aoc leaderboard [--refresh]")
+	fmt.Println("       aoc day <n>")
 	fmt.Println("       aoc wizard")
 }
 
@@ -658,6 +673,366 @@ func leaderboardSummary(lb leaderboardData, boardID string) string {
 		fmt.Fprintf(&out, "%2d. %-24s %5d pts %2d stars\n", i+1, name, m.LocalScore, m.Stars)
 	}
 	return out.String()
+}
+
+// day area: fetch, cache and summarize one Advent of Code puzzle page. The
+// page is cached in an owner-only file, and errors stay generic so a cookie,
+// response body or filesystem path never reaches the terminal.
+
+type dayCacheEntry struct {
+	FetchedAt time.Time `json:"fetched_at"`
+	Body      string    `json:"body"`
+}
+
+type dayOptions struct {
+	Cookie    string
+	CachePath string
+	Refresh   bool
+	Now       time.Time
+	Client    *http.Client
+	BaseURL   string
+	Year      int
+	Day       int
+}
+
+var (
+	dayArticleStart = regexp.MustCompile(`(?i)<article\b[^>]*>`)
+	dayArticleEnd   = regexp.MustCompile(`(?i)</article\s*>`)
+	dayMainStart    = regexp.MustCompile(`(?i)<main\b[^>]*>`)
+	dayMainEnd      = regexp.MustCompile(`(?i)</main\s*>`)
+)
+
+// dayBlockTags end a readable line when their element opens or closes.
+var dayBlockTags = map[string]bool{
+	"address": true, "article": true, "aside": true, "blockquote": true,
+	"br": true, "dd": true, "div": true, "dl": true, "dt": true,
+	"fieldset": true, "figcaption": true, "figure": true, "footer": true,
+	"form": true, "h1": true, "h2": true, "h3": true, "h4": true, "h5": true,
+	"h6": true, "header": true, "hr": true, "li": true, "main": true,
+	"nav": true, "ol": true, "p": true, "pre": true, "section": true,
+	"table": true, "td": true, "th": true, "tr": true, "ul": true,
+}
+
+func dayCachePath(day int) string {
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", fmt.Sprintf("day-%d-%02d.html", aocDayYear, day))
+}
+
+// parseDayArg accepts a whole day number in the calendar range 1..25. The
+// error never echoes the rejected value.
+func parseDayArg(raw string) (int, error) {
+	value := strings.TrimSpace(raw)
+	invalid := fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
+	if value == "" || strings.Trim(value, "0123456789") != "" {
+		return 0, invalid
+	}
+	day, err := strconv.Atoi(value)
+	if err != nil || day < 1 || day > aocDayCount {
+		return 0, invalid
+	}
+	return day, nil
+}
+
+func printDayUsage() {
+	fmt.Println("usage: aoc day <n>")
+	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) and prints its puzzle text.")
+	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
+}
+
+func runDay(args []string) {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		printDayUsage()
+		return
+	}
+	if len(args) != 1 {
+		printDayUsage()
+		os.Exit(2)
+	}
+	day, err := parseDayArg(args[0])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printDayUsage()
+		os.Exit(2)
+	}
+
+	cookie, err := readSessionCookieFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file.")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	text, cached, err := loadDay(ctx, dayOptions{
+		Cookie:    cookie,
+		CachePath: dayCachePath(day),
+		Day:       day,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Print(daySummary(day, text, cached))
+}
+
+func daySummary(day int, text string, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day %d\n", aocDayYear, day)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	out.WriteString("\n")
+	out.WriteString(text)
+	if !strings.HasSuffix(text, "\n") {
+		out.WriteString("\n")
+	}
+	return out.String()
+}
+
+func readDayCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
+	if cachePath == "" {
+		return "", false
+	}
+	data, err := os.ReadFile(cachePath)
+	if err != nil {
+		return "", false
+	}
+	var entry dayCacheEntry
+	if err := json.Unmarshal(data, &entry); err != nil {
+		return "", false
+	}
+	if strings.TrimSpace(entry.Body) == "" || entry.FetchedAt.IsZero() {
+		return "", false
+	}
+	age := now.Sub(entry.FetchedAt)
+	if age < 0 || age >= ttl {
+		return "", false
+	}
+	return entry.Body, true
+}
+
+func writeDayCache(cachePath string, now time.Time, body string) error {
+	if cachePath == "" {
+		return nil
+	}
+	data, err := json.Marshal(dayCacheEntry{FetchedAt: now, Body: body})
+	if err != nil {
+		return err
+	}
+	return writeOwnerOnlyFile(cachePath, data)
+}
+
+func (o dayOptions) endpoint() string {
+	base := strings.TrimRight(o.BaseURL, "/")
+	if base == "" {
+		base = aocDayBaseURL
+	}
+	year := o.Year
+	if year == 0 {
+		year = aocDayYear
+	}
+	return fmt.Sprintf("%s/%d/day/%d", base, year, o.Day)
+}
+
+func fetchDay(ctx context.Context, client *http.Client, endpoint, cookie string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, errors.New("could not build day request")
+	}
+	req.Header.Set("User-Agent", aocDayAgent)
+	req.Header.Set("Accept", "text/html")
+	req.Header.Set("Cookie", "session="+cookie)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errors.New("could not reach Advent of Code")
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("day request failed: status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, aocDayMaxBody+1))
+	if err != nil {
+		return nil, errors.New("could not read day response")
+	}
+	if len(body) == 0 {
+		return nil, errors.New("empty day response")
+	}
+	if len(body) > aocDayMaxBody {
+		return nil, errors.New("day response is too large")
+	}
+	return body, nil
+}
+
+func loadDay(ctx context.Context, opts dayOptions) (string, bool, error) {
+	if _, err := validSessionCookie(opts.Cookie); err != nil {
+		return "", false, err
+	}
+	if opts.Day < 1 || opts.Day > aocDayCount {
+		return "", false, fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
+	}
+
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if !opts.Refresh {
+		if page, ok := readDayCache(opts.CachePath, now, aocDayTTL); ok {
+			if text := extractPuzzleText(page); text != "" {
+				return text, true, nil
+			}
+		}
+	}
+
+	client := opts.Client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	page, err := fetchDay(ctx, client, opts.endpoint(), opts.Cookie)
+	if err != nil {
+		return "", false, err
+	}
+	text := extractPuzzleText(string(page))
+	if text == "" {
+		return "", false, errors.New("could not read the puzzle text; check that the AoC session cookie is valid")
+	}
+	_ = writeDayCache(opts.CachePath, now, string(page))
+	return text, false, nil
+}
+
+// extractPuzzleText keeps the article.day-desc sections of an AoC day page
+// (or its main element when the markup differs), drops scripts and styles,
+// decodes entities and folds the result into readable lines.
+func extractPuzzleText(page string) string {
+	blocks := dayDescBlocks(page)
+	if len(blocks) == 0 {
+		return ""
+	}
+	var out strings.Builder
+	for _, block := range blocks {
+		text := htmlText(block)
+		if text == "" {
+			continue
+		}
+		if out.Len() > 0 {
+			out.WriteString("\n\n")
+		}
+		out.WriteString(text)
+	}
+	return out.String()
+}
+
+func dayDescBlocks(page string) []string {
+	var blocks []string
+	for _, idx := range dayArticleStart.FindAllStringIndex(page, -1) {
+		tag := page[idx[0]:idx[1]]
+		if !strings.Contains(strings.ToLower(tag), "day-desc") {
+			continue
+		}
+		rest := page[idx[1]:]
+		end := dayArticleEnd.FindStringIndex(rest)
+		if end == nil {
+			break
+		}
+		if block := rest[:end[0]]; strings.TrimSpace(block) != "" {
+			blocks = append(blocks, block)
+		}
+	}
+	if len(blocks) > 0 {
+		return blocks
+	}
+	// Fall back to the main element for pages without day-desc articles.
+	start := dayMainStart.FindStringIndex(page)
+	if start == nil {
+		return nil
+	}
+	rest := page[start[1]:]
+	end := dayMainEnd.FindStringIndex(rest)
+	if end == nil {
+		return nil
+	}
+	if block := rest[:end[0]]; strings.TrimSpace(block) != "" {
+		return []string{block}
+	}
+	return nil
+}
+
+func htmlText(fragment string) string {
+	var out strings.Builder
+	for i := 0; i < len(fragment); {
+		lt := strings.IndexByte(fragment[i:], '<')
+		if lt < 0 {
+			out.WriteString(fragment[i:])
+			break
+		}
+		out.WriteString(fragment[i : i+lt])
+		i += lt
+
+		if strings.HasPrefix(fragment[i:], "<!--") {
+			if end := strings.Index(fragment[i+4:], "-->"); end >= 0 {
+				i += 4 + end + 3
+			} else {
+				i = len(fragment)
+			}
+			continue
+		}
+
+		gt := strings.IndexByte(fragment[i:], '>')
+		if gt < 0 {
+			out.WriteString(fragment[i:])
+			break
+		}
+		tag := fragment[i+1 : i+gt]
+		i += gt + 1
+
+		name := strings.TrimLeft(strings.TrimSpace(tag), "/")
+		if cut := strings.IndexAny(name, " \t\r\n/"); cut >= 0 {
+			name = name[:cut]
+		}
+		name = strings.ToLower(name)
+
+		if name == "script" || name == "style" {
+			closeTag := "</" + name
+			if end := strings.Index(strings.ToLower(fragment[i:]), closeTag); end >= 0 {
+				rest := fragment[i+end:]
+				if endGT := strings.IndexByte(rest, '>'); endGT >= 0 {
+					i += end + endGT + 1
+				} else {
+					i = len(fragment)
+				}
+			} else {
+				i = len(fragment)
+			}
+			continue
+		}
+		if dayBlockTags[name] {
+			out.WriteString("\n")
+		}
+	}
+
+	return normalizeText(html.UnescapeString(out.String()))
+}
+
+func normalizeText(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	var lines []string
+	blank := 0
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.Join(strings.Fields(line), " ")
+		if line == "" {
+			blank++
+			continue
+		}
+		if blank > 0 && len(lines) > 0 {
+			lines = append(lines, "")
+		}
+		blank = 0
+		lines = append(lines, line)
+	}
+	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 // noDirFS wraps an fs.FS so directory opens fail, which disables directory

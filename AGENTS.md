@@ -18,7 +18,7 @@ schema.sql.
 - AGENTS.md — commands, folder map, task-to-location table, prompt contract, rules
 - docs/loop-state.md — active status, decisions, binding constraints
 - docs/agent-hub/archive.txt — older memory; served index stays under 25 KB
-- main.go — `app`, `hub`, `health`, `leaderboard`, `wizard` areas: Unix socket server, /healthz, read-only agent hub and CLIs
+- main.go — `app`, `hub`, `health`, `leaderboard`, `day`, `wizard` areas: Unix socket server, /healthz, read-only agent hub and CLIs
 - static/ — `ui` area: embedded static files served at /
 - schema.sql — `data` area: embedded additive SQLite schema
 - main_test.go — `verify` area: handler, schema and CLI tests
@@ -36,6 +36,7 @@ schema.sql.
 - Agent hub link: `./aoc agent-hub token`
 - Rotate agent hub token: `./aoc agent-hub rotate`
 - Leaderboard: `./aoc leaderboard [--refresh]`
+- Day puzzle: `./aoc day <n>`
 - Session cookie wizard: `./aoc wizard`
 - Commit: `./scripts/commit.sh "<message>"`
 - Review: `./scripts/review.sh "<label>"`
@@ -76,6 +77,7 @@ Constraints: <limits, or none>
 | health | `main.go` (`/healthz`) |
 | hub | `main.go`, `scripts/build_hub_index.sh`, `docs/agent-hub/` |
 | CLI / leaderboard | `main.go` (`leaderboard`), `main_test.go` |
+| CLI / day puzzle | `main.go` (`day`), `main_test.go` |
 | CLI / session wizard | `main.go` (`wizard`), `main_test.go` |
 | ui | `static/` |
 | data / schema | `schema.sql` |
