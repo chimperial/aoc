@@ -628,6 +628,42 @@ func TestDayArgValidation(t *testing.T) {
 	}
 }
 
+func TestParseDayFlags(t *testing.T) {
+	cases := []struct {
+		name    string
+		args    []string
+		day     int
+		refresh bool
+		help    bool
+		wantErr bool
+	}{
+		{name: "plain", args: []string{"3"}, day: 3},
+		{name: "refresh first", args: []string{"--refresh", "4"}, day: 4, refresh: true},
+		{name: "refresh last", args: []string{"5", "--refresh"}, day: 5, refresh: true},
+		{name: "help", args: []string{"--help"}, help: true},
+		{name: "missing day", args: []string{"--refresh"}, wantErr: true},
+		{name: "two days", args: []string{"1", "2"}, wantErr: true},
+		{name: "unknown flag", args: []string{"--bogus", "1"}, wantErr: true},
+		{name: "invalid day", args: []string{"0"}, wantErr: true},
+	}
+	for _, tc := range cases {
+		day, refresh, help, err := parseDayFlags(tc.args)
+		if tc.wantErr {
+			if err == nil {
+				t.Fatalf("%s: expected an error", tc.name)
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatalf("%s: unexpected error: %v", tc.name, err)
+		}
+		if day != tc.day || refresh != tc.refresh || help != tc.help {
+			t.Fatalf("%s: got day=%d refresh=%t help=%t, want day=%d refresh=%t help=%t",
+				tc.name, day, refresh, help, tc.day, tc.refresh, tc.help)
+		}
+	}
+}
+
 func TestExtractPuzzleText(t *testing.T) {
 	text := extractPuzzleText(testDayHTML)
 	for _, want := range []string{
@@ -641,6 +677,9 @@ func TestExtractPuzzleText(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatalf("puzzle text missing %q:\n%s", want, text)
 		}
+	}
+	if first, second := strings.Index(text, "--- Day 1:"), strings.Index(text, "--- Part Two ---"); first < 0 || second < 0 || first >= second {
+		t.Fatalf("puzzle text does not keep Part One before Part Two:\n%s", text)
 	}
 	for _, unwanted := range []string{"<p>", "</article>", "alert(", "secret-script", "color: red", "navigation noise"} {
 		if strings.Contains(text, unwanted) {
@@ -754,6 +793,58 @@ func TestDayCacheExpiredRefreshes(t *testing.T) {
 		t.Fatalf("day cache mode = %04o, want 0600", perm)
 	}
 	if _, ok := readDayCache(cachePath, now.Add(aocDayTTL+time.Second), aocDayTTL); !ok {
+		t.Fatal("refreshed cache could not be read back")
+	}
+}
+
+func TestDayRefreshBypassesCache(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "day.html")
+	if err := writeDayCache(cachePath, now, `<html><body><p>stale</p></body></html>`); err != nil {
+		t.Fatal("could not seed day cache")
+	}
+	if _, ok := readDayCache(cachePath, now.Add(time.Minute), aocDayTTL); !ok {
+		t.Fatal("seeded cache should be fresh")
+	}
+
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		_, _ = w.Write([]byte(testDayHTML))
+	}))
+	defer server.Close()
+
+	text, cached, err := loadDay(context.Background(), dayOptions{
+		Cookie:    "test-session",
+		CachePath: cachePath,
+		Now:       now.Add(time.Minute),
+		Refresh:   true,
+		Client:    server.Client(),
+		BaseURL:   server.URL,
+		Day:       1,
+	})
+	if err != nil {
+		t.Fatalf("refresh load failed: %v", err)
+	}
+	if cached {
+		t.Fatal("refresh should bypass the cache")
+	}
+	if requests != 1 {
+		t.Fatalf("network requests = %d, want 1", requests)
+	}
+	for _, want := range []string{"Trebuchet?!", "--- Part Two ---", "Second part text."} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("refreshed text missing %q:\n%s", want, text)
+		}
+	}
+	info, err := os.Stat(cachePath)
+	if err != nil {
+		t.Fatal("refreshed cache was not written")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("day cache mode = %04o, want 0600", perm)
+	}
+	if _, ok := readDayCache(cachePath, now.Add(time.Minute), aocDayTTL); !ok {
 		t.Fatal("refreshed cache could not be read back")
 	}
 }

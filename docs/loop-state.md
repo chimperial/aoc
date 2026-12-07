@@ -8,7 +8,7 @@
 ## Active
 
 - Status: idle
-- Last task: Day input CLI and Day 1 solver (done)
+- Last task: Day puzzle refresh flag (done)
 
 ## Goal
 
@@ -46,6 +46,10 @@ owner-only file.
   owner-only file for 24 hours, and solve day 1 by multiplying the three most
   frequent integer IDs with smaller-ID tie-breaking. Errors stay generic and
   never echo secrets, response bodies or filesystem paths.
+- Added `aoc day <n> --refresh`: the optional flag bypasses the one-hour puzzle
+  cache, refetches the page through the same generic error path, keeps the
+  cache owner-only at mode 0600, and extracts every `day-desc` article,
+  including Part Two when it is present.
 
 ## Standing knowledge
 
@@ -87,7 +91,8 @@ Constraints: <limits, or none>
 - The wizard hides cookie input, saves atomically with mode 0600, and prints
   only generic errors, never the cookie or a filesystem path.
 - Day pages are cached per day in an owner-only file for one hour and reduced
-  to the readable puzzle text from their article sections.
+  to the readable puzzle text from every article section, with `--refresh`
+  bypassing the cache.
 - Day inputs are cached per day in an owner-only file for 24 hours; the day 1
   solver skips invalid tokens, breaks ties by smaller ID and fails below three
   distinct IDs.
@@ -105,7 +110,7 @@ Constraints: <limits, or none>
 
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
-- Fetch or cache a day puzzle -> main.go (`day` command)
+- Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 -> main.go (`input` and `solve` commands)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver and wizard tests -> main_test.go

@@ -190,7 +190,7 @@ func main() {
 func printUsage() {
 	fmt.Println("usage: aoc agent-hub token|rotate")
 	fmt.Println("       aoc leaderboard [--refresh]")
-	fmt.Println("       aoc day <n>")
+	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1 [--refresh]")
 	fmt.Println("       aoc wizard")
@@ -751,21 +751,46 @@ func parseDayArg(raw string) (int, error) {
 }
 
 func printDayUsage() {
-	fmt.Println("usage: aoc day <n>")
+	fmt.Println("usage: aoc day <n> [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) and prints its puzzle text.")
+	fmt.Println("With --refresh, bypass the one-hour cache and fetch the page again.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
+// parseDayFlags accepts an optional --refresh flag plus exactly one day
+// number. Validation errors never echo a rejected value.
+func parseDayFlags(args []string) (int, bool, bool, error) {
+	refresh := false
+	var dayArgs []string
+	for _, arg := range args {
+		switch arg {
+		case "--refresh":
+			refresh = true
+		case "-h", "--help":
+			return 0, false, true, nil
+		default:
+			if strings.HasPrefix(arg, "-") {
+				return 0, false, false, fmt.Errorf("invalid day arguments")
+			}
+			dayArgs = append(dayArgs, arg)
+		}
+	}
+	if len(dayArgs) != 1 {
+		return 0, false, false, fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
+	}
+	day, err := parseDayArg(dayArgs[0])
+	if err != nil {
+		return 0, false, false, err
+	}
+	return day, refresh, false, nil
+}
+
 func runDay(args []string) {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+	day, refresh, help, err := parseDayFlags(args)
+	if help {
 		printDayUsage()
 		return
 	}
-	if len(args) != 1 {
-		printDayUsage()
-		os.Exit(2)
-	}
-	day, err := parseDayArg(args[0])
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		printDayUsage()
@@ -785,6 +810,7 @@ func runDay(args []string) {
 	text, cached, err := loadDay(ctx, dayOptions{
 		Cookie:    cookie,
 		CachePath: dayCachePath(day),
+		Refresh:   refresh,
 		Day:       day,
 	})
 	if err != nil {

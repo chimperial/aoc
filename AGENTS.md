@@ -36,7 +36,7 @@ schema.sql.
 - Agent hub link: `./aoc agent-hub token`
 - Rotate agent hub token: `./aoc agent-hub rotate`
 - Leaderboard: `./aoc leaderboard [--refresh]`
-- Day puzzle: `./aoc day <n>`
+- Day puzzle: `./aoc day <n> [--refresh]`
 - Day input: `./aoc input <n> [--solve] [--refresh]`
 - Solve day 1: `./aoc solve 1 [--refresh]`
 - Session cookie wizard: `./aoc wizard`
