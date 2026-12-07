@@ -1656,6 +1656,60 @@ func TestDay5SummaryHeader(t *testing.T) {
 	}
 }
 
+const day6ExampleInput = `7-8
+6-9,8
+1-4,6
+5-7,6,2
+9-2,4
+3-1
+8-3`
+
+func TestSolveDay6Example(t *testing.T) {
+	targets := []day6OrientationTarget{
+		{ID: 1, X: 11, Y: 20},
+		{ID: 2, X: 10, Y: 22},
+		{ID: 3, X: 12, Y: 20},
+	}
+	solution, err := solveDay6WithTargets(day6ExampleInput, targets, 7)
+	if err != nil {
+		t.Fatalf("day 6 solve failed: %v", err)
+	}
+	if solution.PartOne != 6 {
+		t.Fatalf("part one middle light = %d, want 6", solution.PartOne)
+	}
+	if solution.PartTwo != "12,22" {
+		t.Fatalf("part two coordinates = %q, want 12,22", solution.PartTwo)
+	}
+}
+
+func TestSolveDay6RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"7",
+		"7-7",
+		"7-x",
+		"7-8\n\n8-3",
+		"1-2\n2-3\n3-1",
+		"1-2\n2-3\n3-4\n4-1",
+	} {
+		if _, err := solveDay6(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay6SummaryHeader(t *testing.T) {
+	out := day6Summary(day6Solution{PartOne: 987, PartTwo: "31,53"}, false)
+	for _, want := range []string{"day 6 solution", "part one middle light: 987", "part two coordinates: 31,53"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 6 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day6Summary(day6Solution{PartOne: 987, PartTwo: "31,53"}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 6 summary missing cache marker:\n%s", cachedOut)
+	}
+}
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }

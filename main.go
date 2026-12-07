@@ -206,7 +206,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc wizard")
 }
@@ -1148,6 +1148,33 @@ type day5Solution struct {
 	PartTwo int64
 }
 
+type day6Solution struct {
+	PartOne int64
+	PartTwo string
+}
+
+// day6Point is one light position. X grows right and Y grows down.
+type day6Point struct {
+	X int
+	Y int
+}
+
+// day6Grid is a reconstructed square grid. ByID maps a light ID to its position
+// and At maps a position back to its light ID.
+type day6Grid struct {
+	N    int
+	ByID map[int64]day6Point
+	At   map[day6Point]int64
+}
+
+// day6OrientationTarget pins three light IDs to absolute coordinates. The
+// three points select exactly one rotation or reflection plus a translation.
+type day6OrientationTarget struct {
+	ID int64
+	X  int
+	Y  int
+}
+
 // day5Button is one fancy microwave button. The kind selects the operation and
 // a and b hold its numeric arguments.
 type day5Button struct {
@@ -1167,9 +1194,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document) or day 5 (sum of every microwave value reachable within the press limit).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit) or day 6 (middle light and oriented coordinates).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1215,7 +1242,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4 and 5 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5 and 6 have solvers")
 		os.Exit(2)
 	}
 
@@ -1279,6 +1306,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day5Summary(solution, cached))
+	case 6:
+		solution, err := solveDay6(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day6Summary(solution, cached))
 	}
 }
 
@@ -1354,6 +1388,17 @@ func day5Summary(solution day5Solution, cached bool) string {
 	}
 	fmt.Fprintf(&out, "part one sum: %d\n", solution.PartOne)
 	fmt.Fprintf(&out, "part two sum: %d\n", solution.PartTwo)
+	return out.String()
+}
+
+func day6Summary(solution day6Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 6 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one middle light: %d\n", solution.PartOne)
+	fmt.Fprintf(&out, "part two coordinates: %s\n", solution.PartTwo)
 	return out.String()
 }
 
@@ -1850,6 +1895,287 @@ func day5Octal(value int64) (int64, bool) {
 	return result, true
 }
 
+// solveDay6 rebuilds the square light grid from the wire list. Part One finds
+// the light at the exact center. Part Two rotates and flips the reconstructed
+// grid until lights 1, 2 and 3 match their required absolute coordinates.
+func solveDay6(text string) (day6Solution, error) {
+	return solveDay6WithTargets(text, day6OrientationTargets, day6CoordinateTargetID)
+}
+
+// day6CoordinateTargetID is the light whose absolute coordinates Part Two asks
+// for.
+const day6CoordinateTargetID int64 = 2026
+
+// day6OrientationTargets are the three fixed positions from the Part Two page.
+var day6OrientationTargets = []day6OrientationTarget{
+	{ID: 1, X: 47, Y: 30},
+	{ID: 2, X: 29, Y: 59},
+	{ID: 3, X: 56, Y: 35},
+}
+
+func solveDay6WithTargets(text string, targets []day6OrientationTarget, targetID int64) (day6Solution, error) {
+	grid, err := parseDay6Grid(text)
+	if err != nil {
+		return day6Solution{}, err
+	}
+	if grid.N%2 == 0 {
+		return day6Solution{}, errors.New("day 6 grid has no single middle light")
+	}
+	middle, ok := grid.At[day6Point{X: (grid.N - 1) / 2, Y: (grid.N - 1) / 2}]
+	if !ok {
+		return day6Solution{}, errors.New("day 6 grid is missing its middle light")
+	}
+	coordinates, err := day6OrientedCoordinates(grid.ByID, targets, targetID)
+	if err != nil {
+		return day6Solution{}, err
+	}
+	return day6Solution{PartOne: middle, PartTwo: coordinates}, nil
+}
+
+// parseDay6Grid reads the wire list, reconstructs positions from distances to
+// two adjacent corners, and verifies that every edge is an orthogonal neighbor.
+func parseDay6Grid(text string) (day6Grid, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return day6Grid{}, errors.New("day 6 input is empty")
+	}
+
+	adjacency := make(map[int64]map[int64]struct{})
+	link := func(a, b int64) {
+		if adjacency[a] == nil {
+			adjacency[a] = make(map[int64]struct{})
+		}
+		adjacency[a][b] = struct{}{}
+	}
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+		if line == "" {
+			return day6Grid{}, errors.New("day 6 input has an empty line")
+		}
+		left, right, ok := strings.Cut(line, "-")
+		if !ok {
+			return day6Grid{}, errors.New("day 6 wires must use ID-ID,...")
+		}
+		id, err := strconv.ParseInt(strings.TrimSpace(left), 10, 64)
+		if err != nil || id < 0 {
+			return day6Grid{}, errors.New("day 6 light IDs must be non-negative integers")
+		}
+		for _, field := range strings.Split(right, ",") {
+			other, err := strconv.ParseInt(strings.TrimSpace(field), 10, 64)
+			if err != nil || other < 0 {
+				return day6Grid{}, errors.New("day 6 light IDs must be non-negative integers")
+			}
+			if other == id {
+				return day6Grid{}, errors.New("day 6 light cannot connect to itself")
+			}
+			link(id, other)
+			link(other, id)
+		}
+	}
+	if len(adjacency) == 0 {
+		return day6Grid{}, errors.New("day 6 input has no lights")
+	}
+
+	ids := make([]int64, 0, len(adjacency))
+	for id := range adjacency {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+
+	if len(ids) == 1 {
+		id := ids[0]
+		if len(adjacency[id]) != 0 {
+			return day6Grid{}, errors.New("day 6 grid is not a square")
+		}
+		return day6Grid{
+			N:    1,
+			ByID: map[int64]day6Point{id: {}},
+			At:   map[day6Point]int64{{}: id},
+		}, nil
+	}
+
+	corners := make([]int64, 0, 4)
+	for _, id := range ids {
+		if len(adjacency[id]) == 2 {
+			corners = append(corners, id)
+		}
+	}
+	if len(corners) != 4 {
+		return day6Grid{}, errors.New("day 6 grid must have four corners")
+	}
+
+	corner := corners[0]
+	firstDistances := day6Distances(corner, adjacency)
+	if len(firstDistances) != len(adjacency) {
+		return day6Grid{}, errors.New("day 6 grid is not connected")
+	}
+	maxDistance := 0
+	for _, distance := range firstDistances {
+		if distance > maxDistance {
+			maxDistance = distance
+		}
+	}
+	if maxDistance == 0 || maxDistance%2 != 0 {
+		return day6Grid{}, errors.New("day 6 grid is not a square")
+	}
+	n := maxDistance/2 + 1
+	if n*n != len(adjacency) {
+		return day6Grid{}, errors.New("day 6 grid is not a square")
+	}
+
+	var adjacentCorner int64
+	foundAdjacent := false
+	for _, candidate := range corners {
+		if candidate != corner && firstDistances[candidate] == n-1 {
+			adjacentCorner = candidate
+			foundAdjacent = true
+			break
+		}
+	}
+	if !foundAdjacent {
+		return day6Grid{}, errors.New("day 6 grid is not a square")
+	}
+	secondDistances := day6Distances(adjacentCorner, adjacency)
+
+	byID := make(map[int64]day6Point, len(ids))
+	at := make(map[day6Point]int64, len(ids))
+	for _, id := range ids {
+		delta := firstDistances[id] - secondDistances[id] + n - 1
+		if delta < 0 || delta%2 != 0 {
+			return day6Grid{}, errors.New("day 6 grid is not a square")
+		}
+		x := delta / 2
+		y := firstDistances[id] - x
+		if x < 0 || x >= n || y < 0 || y >= n {
+			return day6Grid{}, errors.New("day 6 grid is not a square")
+		}
+		point := day6Point{X: x, Y: y}
+		if _, exists := at[point]; exists {
+			return day6Grid{}, errors.New("day 6 grid has overlapping lights")
+		}
+		byID[id] = point
+		at[point] = id
+	}
+	if len(at) != n*n {
+		return day6Grid{}, errors.New("day 6 grid is not a square")
+	}
+
+	steps := []day6Point{{X: 1}, {X: -1}, {Y: 1}, {Y: -1}}
+	for id, point := range byID {
+		expectedDegree := 0
+		for _, step := range steps {
+			if _, ok := at[day6Point{X: point.X + step.X, Y: point.Y + step.Y}]; ok {
+				expectedDegree++
+			}
+		}
+		if len(adjacency[id]) != expectedDegree {
+			return day6Grid{}, errors.New("day 6 wires do not form a square grid")
+		}
+		for other := range adjacency[id] {
+			otherPoint, ok := byID[other]
+			if !ok || !day6Neighbors(point, otherPoint) {
+				return day6Grid{}, errors.New("day 6 wires do not form a square grid")
+			}
+		}
+	}
+	return day6Grid{N: n, ByID: byID, At: at}, nil
+}
+
+func day6Neighbors(a, b day6Point) bool {
+	dx := a.X - b.X
+	if dx < 0 {
+		dx = -dx
+	}
+	dy := a.Y - b.Y
+	if dy < 0 {
+		dy = -dy
+	}
+	return dx+dy == 1
+}
+
+func day6Distances(start int64, adjacency map[int64]map[int64]struct{}) map[int64]int {
+	distances := map[int64]int{start: 0}
+	queue := []int64{start}
+	for head := 0; head < len(queue); head++ {
+		id := queue[head]
+		for other := range adjacency[id] {
+			if _, seen := distances[other]; seen {
+				continue
+			}
+			distances[other] = distances[id] + 1
+			queue = append(queue, other)
+		}
+	}
+	return distances
+}
+
+// day6Symmetries are the eight rotations and reflections of a square grid.
+var day6Symmetries = [][4]int{
+	{1, 0, 0, 1},
+	{0, -1, 1, 0},
+	{-1, 0, 0, -1},
+	{0, 1, -1, 0},
+	{-1, 0, 0, 1},
+	{1, 0, 0, -1},
+	{0, 1, 1, 0},
+	{0, -1, -1, 0},
+}
+
+func day6TransformPoint(matrix [4]int, point day6Point) day6Point {
+	return day6Point{
+		X: matrix[0]*point.X + matrix[1]*point.Y,
+		Y: matrix[2]*point.X + matrix[3]*point.Y,
+	}
+}
+
+// day6OrientedCoordinates finds the one symmetry and translation that places
+// all three target lights, then reports the requested light's coordinates.
+func day6OrientedCoordinates(positions map[int64]day6Point, targets []day6OrientationTarget, targetID int64) (string, error) {
+	if len(targets) != 3 {
+		return "", errors.New("day 6 orientation needs three target lights")
+	}
+	first, ok := positions[targets[0].ID]
+	if !ok {
+		return "", errors.New("day 6 orientation target is missing from the grid")
+	}
+	target, ok := positions[targetID]
+	if !ok {
+		return "", errors.New("day 6 coordinate target is missing from the grid")
+	}
+
+	result := ""
+	for _, matrix := range day6Symmetries {
+		rotated := day6TransformPoint(matrix, first)
+		dx := targets[0].X - rotated.X
+		dy := targets[0].Y - rotated.Y
+		matches := true
+		for _, want := range targets[1:] {
+			point, exists := positions[want.ID]
+			if !exists {
+				return "", errors.New("day 6 orientation target is missing from the grid")
+			}
+			placed := day6TransformPoint(matrix, point)
+			if placed.X+dx != want.X || placed.Y+dy != want.Y {
+				matches = false
+				break
+			}
+		}
+		if !matches {
+			continue
+		}
+		placed := day6TransformPoint(matrix, target)
+		candidate := fmt.Sprintf("%d,%d", placed.X+dx, placed.Y+dy)
+		if result != "" && result != candidate {
+			return "", errors.New("day 6 orientation is ambiguous")
+		}
+		result = candidate
+	}
+	if result == "" {
+		return "", errors.New("day 6 orientation targets do not match the grid")
+	}
+	return result, nil
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -2010,13 +2336,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 5
+	return day >= 1 && day <= 6
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4 and 5 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5 and 6 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -2040,7 +2366,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4 and 5 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5 and 6 have solvers")
 		os.Exit(2)
 	}
 
@@ -2137,6 +2463,15 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 		return []dayAnswer{
 			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
 			{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)},
+		}, nil
+	case 6:
+		solution, err := solveDay6(input)
+		if err != nil {
+			return nil, err
+		}
+		return []dayAnswer{
+			{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)},
+			{Level: 2, Value: solution.PartTwo},
 		}, nil
 	default:
 		return nil, errors.New("no solver for this day")

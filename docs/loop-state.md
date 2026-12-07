@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Day 5 microwave reachable-value solvers and submission (done)
-- Commit: bb567e7 (day 5)
+- Last task: Day 6 light-grid solvers and submission (done)
+- Commit: pending (day 6)
 
 ## Goal
 
@@ -85,6 +85,13 @@ inside OpenCode, and save the session cookie in an owner-only file.
   to the four-digit screen limit, treating an over-limit press as no change, and
   sums every reachable value.
 - Extended `aoc submit` to day 5; both parts submitted correctly.
+- Added `aoc solve 6` Part One: parses the undirected wire list, reconstructs
+  the square light grid from distances to two adjacent corners, validates that
+  every wire joins orthogonal neighbors, and prints the center light's ID.
+- Extended `aoc solve 6` with Part Two: searches the eight rotations and
+  reflections plus a translation that place lights 1, 2 and 3 at their required
+  coordinates, then prints the coordinates of light 2026.
+- Extended `aoc submit` to day 6; both parts submitted correctly.
 
 ## Standing knowledge
 
@@ -152,6 +159,11 @@ Constraints: <limits, or none>
   at a time without revisiting values, and sums each distinct reachable value.
   Part One stops after three presses; Part Two runs the closure while the
   value stays at or below 9999, where an over-limit press does nothing.
+- The day 6 solver treats every instruction line as undirected wires,
+  reconstructs positions from distances to two adjacent corners, and requires
+  the completed graph to be a square grid with only orthogonal edges. Part Two
+  tries all eight square symmetries plus the translation fixed by lights 1, 2
+  and 3, and reports light 2026's coordinates.
 
 ### Folder map
 
@@ -168,8 +180,8 @@ Constraints: <limits, or none>
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
-  day 3 Parts One/Two, day 4 Parts One/Two or day 5 Parts One/Two -> main.go
-  (`input` and `solve` commands)
+  day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two or day 6 Parts
+  One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver, submit and wizard tests -> main_test.go
