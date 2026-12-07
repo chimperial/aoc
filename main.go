@@ -1748,6 +1748,9 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	fmt.Print(submitSummary(day, outcomes))
+	if !submitOutcomesSucceeded(outcomes) {
+		os.Exit(1)
+	}
 }
 
 // solveDayAnswers returns every part that the existing solver can answer, in
@@ -1937,6 +1940,20 @@ func submitSummary(day int, outcomes []submitOutcome) string {
 		fmt.Fprintf(&out, "part %s: %s\n", submitPartName(outcome.Level), submitStatusText(outcome.Status))
 	}
 	return out.String()
+}
+
+// submitOutcomesSucceeded reports whether every attempted part is correct or
+// was already solved, so a stopped run exits non-zero.
+func submitOutcomesSucceeded(outcomes []submitOutcome) bool {
+	if len(outcomes) == 0 {
+		return false
+	}
+	for _, outcome := range outcomes {
+		if outcome.Status != submitCorrect && outcome.Status != submitAlreadySolved {
+			return false
+		}
+	}
+	return true
 }
 
 func submitPartName(level int) string {

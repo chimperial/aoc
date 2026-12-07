@@ -1824,3 +1824,22 @@ func TestSubmitSummary(t *testing.T) {
 		}
 	}
 }
+
+func TestSubmitOutcomesSucceeded(t *testing.T) {
+	cases := []struct {
+		name     string
+		outcomes []submitOutcome
+		want     bool
+	}{
+		{"both correct", []submitOutcome{{Level: 1, Status: submitCorrect}, {Level: 2, Status: submitCorrect}}, true},
+		{"already then correct", []submitOutcome{{Level: 1, Status: submitAlreadySolved}, {Level: 2, Status: submitCorrect}}, true},
+		{"wrong", []submitOutcome{{Level: 1, Status: submitWrong}}, false},
+		{"part two too soon", []submitOutcome{{Level: 1, Status: submitCorrect}, {Level: 2, Status: submitTooSoon}}, false},
+		{"empty", nil, false},
+	}
+	for _, tc := range cases {
+		if got := submitOutcomesSucceeded(tc.outcomes); got != tc.want {
+			t.Fatalf("%s: got %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}

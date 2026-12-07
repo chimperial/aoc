@@ -69,8 +69,8 @@ inside OpenCode, and save the session cookie in an owner-only file.
 - Added `aoc submit <n>`: validates 1-25, runs only when `OPENCODE=1` or an
   OpenCode session id is present, reuses the cached puzzle and input, solves
   both parts for days 1-3, posts each level once to the AoC answer endpoint,
-  and stops on wrong, too-soon, locked or signed-out responses without echoing
-  cookies, response bodies or filesystem paths.
+  and stops with a non-zero exit on wrong, too-soon, locked or signed-out
+  responses without echoing cookies, response bodies or filesystem paths.
 
 ## Standing knowledge
 
@@ -129,7 +129,7 @@ Constraints: <limits, or none>
 - The submit CLI is limited to OpenCode, reuses the day puzzle and input
   caches, submits part one before part two, and never retries a wrong or
   rate-limited answer; it treats "already solved" as success so part two can
-  still continue.
+  still continue, and a stopped run exits non-zero.
 
 ### Folder map
 
