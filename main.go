@@ -2,9 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"crypto/subtle"
 	"embed"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net"
@@ -12,11 +17,9 @@ import (
 	"os"
 	"os/signal"
 	"os/user"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"path"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"syscall"
@@ -42,6 +45,17 @@ const (
 	// appDBPath is the regular SQLite database. Tests must never open it; they
 	// resolve a separate database under .tmp through GBASE_TEST_DB.
 	appDBPath = "data.db"
+
+	// leaderboard area: the CLI reads the session cookie from the environment or
+	// an owner-only file, never from arguments or printed output.
+	aocSessionEnv         = "AOC_SESSION"
+	aocSessionFileEnv     = "AOC_SESSION_FILE"
+	aocLeaderboardYear    = 2026
+	aocLeaderboardID      = "1696953"
+	aocLeaderboardBaseURL = "https://adventofcode.com"
+	aocLeaderboardTTL     = 15 * time.Minute
+	aocLeaderboardAgent   = "aoc.sondoha.com leaderboard CLI (+https://aoc.sondoha.com)"
+	aocLeaderboardMaxBody = 2 << 20
 )
 
 func main() {
@@ -51,7 +65,7 @@ func main() {
 		switch os.Args[1] {
 		case "agent-hub":
 			if len(os.Args) != 3 {
-				printAgentHubUsage()
+				printUsage()
 				os.Exit(2)
 			}
 			switch os.Args[2] {
@@ -60,12 +74,15 @@ func main() {
 			case "rotate":
 				runAgentHubRotate()
 			default:
-				printAgentHubUsage()
+				printUsage()
 				os.Exit(2)
 			}
 			return
+		case "leaderboard":
+			runLeaderboard(os.Args[2:])
+			return
 		default:
-			printAgentHubUsage()
+			printUsage()
 			os.Exit(2)
 		}
 	}
@@ -134,10 +151,9 @@ func main() {
 	}
 }
 
-
-func printAgentHubUsage() {
-	fmt.Println("usage: agent-hub token")
-	fmt.Println("       agent-hub rotate")
+func printUsage() {
+	fmt.Println("usage: aoc agent-hub token|rotate")
+	fmt.Println("       aoc leaderboard [--refresh]")
 }
 
 func appBaseDir() string {
@@ -212,6 +228,329 @@ func runAgentHubRotate() {
 	}
 	fmt.Printf("https://%s/agent-hub/%s/index.txt\n", appDomain, token)
 	os.Exit(0)
+}
+
+// leaderboard area: fetch, cache and summarize the configured private board.
+// Errors are deliberately generic so a cookie, response body or filesystem
+// path never reaches the terminal.
+
+type leaderboardMember struct {
+	ID          int    `json:"id"`
+	Name        string `json:"name"`
+	Stars       int    `json:"stars"`
+	LocalScore  int    `json:"local_score"`
+	GlobalScore int    `json:"global_score"`
+	LastStarTS  int64  `json:"last_star_ts"`
+}
+
+type leaderboardData struct {
+	Event   string                       `json:"event"`
+	OwnerID int                          `json:"owner_id"`
+	Members map[string]leaderboardMember `json:"members"`
+}
+
+type leaderboardCacheEntry struct {
+	FetchedAt time.Time       `json:"fetched_at"`
+	Body      json.RawMessage `json:"body"`
+}
+
+type leaderboardOptions struct {
+	Cookie    string
+	CachePath string
+	Refresh   bool
+	Now       time.Time
+	Client    *http.Client
+	BaseURL   string
+	Year      int
+	BoardID   string
+}
+
+func leaderboardCachePath() string {
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", "leaderboard-2026-1696953.json")
+}
+
+func printLeaderboardUsage() {
+	fmt.Println("usage: aoc leaderboard [--refresh]")
+	fmt.Println("Fetches and caches the AoC 2026 private leaderboard for 15 minutes.")
+	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
+}
+
+func runLeaderboard(args []string) {
+	refresh := false
+	for _, arg := range args {
+		switch arg {
+		case "--refresh":
+			refresh = true
+		case "-h", "--help":
+			printLeaderboardUsage()
+			return
+		default:
+			printLeaderboardUsage()
+			os.Exit(2)
+		}
+	}
+
+	cookie, err := readSessionCookieFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file.")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	lb, _, err := loadLeaderboard(ctx, leaderboardOptions{
+		Cookie:    cookie,
+		CachePath: leaderboardCachePath(),
+		Refresh:   refresh,
+	})
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Print(leaderboardSummary(lb, aocLeaderboardID))
+}
+
+// validSessionCookie trims surrounding whitespace and rejects values that
+// could inject extra headers. It never includes the value in an error.
+func validSessionCookie(raw string) (string, error) {
+	cookie := strings.TrimSpace(raw)
+	if cookie == "" {
+		return "", errors.New("AoC session cookie is missing")
+	}
+	if strings.ContainsAny(cookie, "\r\n\t ;") {
+		return "", errors.New("AoC session cookie contains invalid characters")
+	}
+	return cookie, nil
+}
+
+// readSessionCookieFrom prefers AOC_SESSION and falls back to an owner-only
+// file. The file must be a regular 0600-style file; the path is never printed.
+func readSessionCookieFrom(lookupEnv func(string) string) (string, error) {
+	if raw := lookupEnv(aocSessionEnv); strings.TrimSpace(raw) != "" {
+		return validSessionCookie(raw)
+	}
+	sessionPath := strings.TrimSpace(lookupEnv(aocSessionFileEnv))
+	if sessionPath == "" {
+		sessionPath = filepath.Join(appBaseDir(), ".tmp", "aoc", "session")
+	}
+	file, err := os.Open(sessionPath)
+	if err != nil {
+		return "", errors.New("AoC session cookie is missing")
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return "", errors.New("AoC session file could not be read")
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0077 != 0 {
+		return "", errors.New("AoC session file must be a regular owner-only file")
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 4097))
+	if err != nil {
+		return "", errors.New("AoC session file could not be read")
+	}
+	if len(data) > 4096 {
+		return "", errors.New("AoC session file is too large")
+	}
+	return validSessionCookie(string(data))
+}
+
+func readLeaderboardCache(cachePath string, now time.Time, ttl time.Duration) ([]byte, bool) {
+	if cachePath == "" {
+		return nil, false
+	}
+	data, err := os.ReadFile(cachePath)
+	if err != nil {
+		return nil, false
+	}
+	var entry leaderboardCacheEntry
+	if err := json.Unmarshal(data, &entry); err != nil {
+		return nil, false
+	}
+	if len(entry.Body) == 0 || entry.FetchedAt.IsZero() {
+		return nil, false
+	}
+	age := now.Sub(entry.FetchedAt)
+	if age < 0 || age >= ttl {
+		return nil, false
+	}
+	return entry.Body, true
+}
+
+func writeLeaderboardCache(cachePath string, now time.Time, body []byte) error {
+	if cachePath == "" {
+		return nil
+	}
+	data, err := json.Marshal(leaderboardCacheEntry{
+		FetchedAt: now,
+		Body:      json.RawMessage(body),
+	})
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(cachePath)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".leaderboard-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, cachePath); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
+}
+
+func (o leaderboardOptions) endpoint() string {
+	base := strings.TrimRight(o.BaseURL, "/")
+	if base == "" {
+		base = aocLeaderboardBaseURL
+	}
+	year := o.Year
+	if year == 0 {
+		year = aocLeaderboardYear
+	}
+	board := strings.TrimSpace(o.BoardID)
+	if board == "" {
+		board = aocLeaderboardID
+	}
+	return fmt.Sprintf("%s/%d/leaderboard/private/view/%s.json", base, year, board)
+}
+
+func fetchLeaderboard(ctx context.Context, client *http.Client, endpoint, cookie string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return nil, errors.New("could not build leaderboard request")
+	}
+	req.Header.Set("User-Agent", aocLeaderboardAgent)
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Cookie", "session="+cookie)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, errors.New("could not reach Advent of Code")
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("leaderboard request failed: status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, aocLeaderboardMaxBody+1))
+	if err != nil {
+		return nil, errors.New("could not read leaderboard response")
+	}
+	if len(body) == 0 {
+		return nil, errors.New("empty leaderboard response")
+	}
+	if len(body) > aocLeaderboardMaxBody {
+		return nil, errors.New("leaderboard response is too large")
+	}
+	return body, nil
+}
+
+func parseLeaderboard(body []byte) (leaderboardData, error) {
+	var lb leaderboardData
+	if err := json.Unmarshal(body, &lb); err != nil || lb.Members == nil {
+		return lb, errors.New("invalid leaderboard response; check that the AoC session cookie is valid")
+	}
+	return lb, nil
+}
+
+func loadLeaderboard(ctx context.Context, opts leaderboardOptions) (leaderboardData, bool, error) {
+	cookie, err := validSessionCookie(opts.Cookie)
+	if err != nil {
+		return leaderboardData{}, false, err
+	}
+
+	now := opts.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	if !opts.Refresh {
+		if body, ok := readLeaderboardCache(opts.CachePath, now, aocLeaderboardTTL); ok {
+			if lb, err := parseLeaderboard(body); err == nil {
+				return lb, true, nil
+			}
+		}
+	}
+
+	client := opts.Client
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	body, err := fetchLeaderboard(ctx, client, opts.endpoint(), cookie)
+	if err != nil {
+		return leaderboardData{}, false, err
+	}
+	lb, err := parseLeaderboard(body)
+	if err != nil {
+		return leaderboardData{}, false, err
+	}
+	_ = writeLeaderboardCache(opts.CachePath, now, body)
+	return lb, false, nil
+}
+
+func leaderboardSummary(lb leaderboardData, boardID string) string {
+	members := make([]leaderboardMember, 0, len(lb.Members))
+	for _, m := range lb.Members {
+		members = append(members, m)
+	}
+	sort.Slice(members, func(i, j int) bool {
+		if members[i].LocalScore != members[j].LocalScore {
+			return members[i].LocalScore > members[j].LocalScore
+		}
+		if members[i].Stars != members[j].Stars {
+			return members[i].Stars > members[j].Stars
+		}
+		if members[i].Name != members[j].Name {
+			return members[i].Name < members[j].Name
+		}
+		return members[i].ID < members[j].ID
+	})
+
+	event := strings.TrimSpace(lb.Event)
+	if event == "" {
+		event = strconv.Itoa(aocLeaderboardYear)
+	}
+	if strings.TrimSpace(boardID) == "" {
+		boardID = aocLeaderboardID
+	}
+
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %s private leaderboard %s\n", event, boardID)
+	fmt.Fprintf(&out, "%d member(s)\n", len(members))
+	for i, m := range members {
+		name := strings.Map(func(r rune) rune {
+			if r < 0x20 || r == 0x7f {
+				return ' '
+			}
+			return r
+		}, strings.TrimSpace(m.Name))
+		if name == "" {
+			name = "(anonymous)"
+		}
+		fmt.Fprintf(&out, "%2d. %-24s %5d pts %2d stars\n", i+1, name, m.LocalScore, m.Stars)
+	}
+	return out.String()
 }
 
 // noDirFS wraps an fs.FS so directory opens fail, which disables directory
@@ -439,4 +778,3 @@ func handleAgentHubToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 }
-
