@@ -1374,3 +1374,91 @@ func TestDay2SummaryHeader(t *testing.T) {
 		t.Fatalf("cached day 2 summary missing cache marker:\n%s", cachedOut)
 	}
 }
+
+func TestSolveDay3Examples(t *testing.T) {
+	cases := []struct {
+		name string
+		grid string
+		want int64
+	}{
+		{
+			"single square",
+			"#...#\n.....\n.....\n.....\n#...#",
+			1,
+		},
+		{
+			"offset square",
+			".#..#\n.....\n.....\n.#..#\n.....",
+			1,
+		},
+		{
+			"small square",
+			".....\n.....\n.##..\n.##..\n.....",
+			1,
+		},
+		{
+			"mixed square",
+			"#.###\n.##.#\n##.##\n.#.#.\n.##.#",
+			1,
+		},
+		{
+			"nested squares",
+			"#..#\n.##.\n.##.\n#..#",
+			2,
+		},
+		{
+			"overlapping squares",
+			"#...#\n.....\n..#.#\n.....\n#.#.#",
+			2,
+		},
+		{
+			"spaced squares",
+			"#...#..\n.......\n..#...#\n.......\n#...#..\n.......\n..#...#",
+			2,
+		},
+		{
+			"dense squares",
+			".##..\n.##.#\n.....\n#.##.\n..##.",
+			2,
+		},
+		{
+			"grid of trees",
+			"#.#.#\n.....\n#.#.#\n.....\n#.#.#",
+			5,
+		},
+		{
+			"full map",
+			"#####\n#####\n#####\n#####\n#####",
+			30,
+		},
+	}
+	for _, tc := range cases {
+		solution, err := solveDay3(tc.grid)
+		if err != nil {
+			t.Fatalf("%s: solve failed: %v", tc.name, err)
+		}
+		if solution.Squares != tc.want {
+			t.Fatalf("%s: squares = %d, want %d", tc.name, solution.Squares, tc.want)
+		}
+	}
+}
+
+func TestSolveDay3RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{"", "   \n", "#.#\n#\n.#", "#.#\n#x#\n#.#", "\n#.#\n\n#.#\n"} {
+		if _, err := solveDay3(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay3SummaryHeader(t *testing.T) {
+	out := day3Summary(day3Solution{Squares: 7}, false)
+	for _, want := range []string{"day 3 solution", "squares: 7"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 3 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day3Summary(day3Solution{Squares: 7}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 3 summary missing cache marker:\n%s", cachedOut)
+	}
+}

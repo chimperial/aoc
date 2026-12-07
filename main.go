@@ -1118,6 +1118,10 @@ type day2Solution struct {
 	PartTwo int64
 }
 
+type day3Solution struct {
+	Squares int64
+}
+
 type idCount struct {
 	ID    int64
 	Count int
@@ -1131,7 +1135,7 @@ func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1|2 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs) or day 2 (original and rearranged waypoint distance).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance) or day 3 (tree-corner squares).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1176,8 +1180,8 @@ func runInputCommand(args []string, solveOnly bool) {
 		printInputUsage()
 		os.Exit(2)
 	}
-	if solve && day != 1 && day != 2 {
-		fmt.Fprintln(os.Stderr, "only days 1 and 2 have solvers")
+	if solve && day != 1 && day != 2 && day != 3 {
+		fmt.Fprintln(os.Stderr, "only days 1, 2 and 3 have solvers")
 		os.Exit(2)
 	}
 
@@ -1220,6 +1224,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day2Summary(solution, cached))
+	case 3:
+		solution, err := solveDay3(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day3Summary(solution, cached))
 	}
 }
 
@@ -1262,6 +1273,16 @@ func day2Summary(solution day2Solution, cached bool) string {
 	}
 	fmt.Fprintf(&out, "part one distance: %d\n", solution.PartOne)
 	fmt.Fprintf(&out, "part two distance: %d\n", solution.PartTwo)
+	return out.String()
+}
+
+func day3Summary(solution day3Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 3 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "squares: %d\n", solution.Squares)
 	return out.String()
 }
 
@@ -1393,6 +1414,48 @@ func day2Step(target, position int) int {
 		step += len(day2Colors)
 	}
 	return step
+}
+
+// solveDay3 counts grid-aligned squares whose four corners are all trees. The
+// grid must be rectangular and contain only # and ., and every row is read
+// exactly as given.
+func solveDay3(text string) (day3Solution, error) {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return day3Solution{}, errors.New("day 3 input is empty")
+	}
+	lines := strings.Split(text, "\n")
+	grid := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			return day3Solution{}, errors.New("day 3 input has an empty row")
+		}
+		if len(grid) > 0 && len(line) != len(grid[0]) {
+			return day3Solution{}, errors.New("day 3 input rows must have the same width")
+		}
+		for i := 0; i < len(line); i++ {
+			if line[i] != '#' && line[i] != '.' {
+				return day3Solution{}, errors.New("day 3 input must contain only # and .")
+			}
+		}
+		grid = append(grid, line)
+	}
+
+	rows, cols := len(grid), len(grid[0])
+	var squares int64
+	for top := 0; top < rows; top++ {
+		for size := 1; top+size < rows; size++ {
+			bottom := top + size
+			for left := 0; left+size < cols; left++ {
+				if grid[top][left] == '#' && grid[top][left+size] == '#' &&
+					grid[bottom][left] == '#' && grid[bottom][left+size] == '#' {
+					squares++
+				}
+			}
+		}
+	}
+	return day3Solution{Squares: squares}, nil
 }
 
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {

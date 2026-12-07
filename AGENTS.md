@@ -21,7 +21,7 @@ schema.sql.
 - main.go — `app`, `hub`, `health`, `leaderboard`, `day`, `input`, `solve`, `wizard` areas: Unix socket server, /healthz, read-only agent hub and CLIs
 - static/ — `ui` area: embedded static files served at /
 - schema.sql — `data` area: embedded additive SQLite schema
-- main_test.go — `verify` area: handler, schema and CLI tests including input caching and the Day 1 and Day 2 Parts One/Two solvers
+- main_test.go — `verify` area: handler, schema and CLI tests including input caching and the Day 1, Day 2 and Day 3 solvers
 - scripts/test.sh — `verify` area: tests, build and health check with PASS/FAIL
 - scripts/review.sh — `review` area: review snapshot with Done-when, summary, scope and owner decisions
 - scripts/build_hub_index.sh — `hub` area: regenerate docs/agent-hub/index.txt and archive.txt
@@ -38,7 +38,7 @@ schema.sql.
 - Leaderboard: `./aoc leaderboard [--refresh]`
 - Day puzzle: `./aoc day <n> [--refresh]`
 - Day input: `./aoc input <n> [--solve] [--refresh]`
-- Solve day 1 or 2: `./aoc solve <n> [--refresh]` (Day 1 most/least frequent IDs, Day 2 original and rearranged distance)
+- Solve day 1, 2 or 3: `./aoc solve <n> [--refresh]` (Day 1 most/least frequent IDs, Day 2 original and rearranged distance, Day 3 tree-corner squares)
 - Session cookie wizard: `./aoc wizard`
 - Commit: `./scripts/commit.sh "<message>"`
 - Review: `./scripts/review.sh "<label>"`
@@ -80,7 +80,7 @@ Constraints: <limits, or none>
 | hub | `main.go`, `scripts/build_hub_index.sh`, `docs/agent-hub/` |
 | CLI / leaderboard | `main.go` (`leaderboard`), `main_test.go` |
 | CLI / day puzzle | `main.go` (`day`), `main_test.go` |
-| CLI / day input | `main.go` (`input`, `solve`, Day 1 Parts One/Two, Day 2 Parts One/Two), `main_test.go` |
+| CLI / day input | `main.go` (`input`, `solve`, Day 1 Parts One/Two, Day 2 Parts One/Two, Day 3 squares), `main_test.go` |
 | CLI / session wizard | `main.go` (`wizard`), `main_test.go` |
 | ui | `static/` |
 | data / schema | `schema.sql` |

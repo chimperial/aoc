@@ -8,7 +8,7 @@
 ## Active
 
 - Status: idle
-- Last task: Day 2 Parts One and Two solver (done)
+- Last task: Day 3 tree-corner square solver (done)
 
 ## Goal
 
@@ -59,6 +59,9 @@ in an owner-only file.
 - Extended `aoc solve 2` with Part Two: repeatedly spends the remaining color
   that gives the longest move from the current waypoint, and prints both the
   original and rearranged distances.
+- Added `aoc solve 3`: validates a rectangular tree map of `#` and `.`, counts
+  every grid-aligned square whose four corners are trees, and prints the total.
+  The scan needs no separate Part Two because the puzzle asks one question.
 
 ## Standing knowledge
 
@@ -110,6 +113,9 @@ Constraints: <limits, or none>
   full lap for same-color instructions, ignores whitespace and rejects any
   other character. Part Two greedily spends the remaining color that moves
   furthest from the current waypoint.
+- The day 3 solver requires a rectangular grid of only `#` and `.` and counts
+  squares by row distance, so each counted side length is matched by the same
+  column distance.
 
 ### Folder map
 
@@ -125,7 +131,8 @@ Constraints: <limits, or none>
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
-- Fetch or cache a day input and solve day 1 Parts One/Two or day 2 Parts One/Two -> main.go (`input` and `solve` commands)
+- Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two
+  or day 3 squares -> main.go (`input` and `solve` commands)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver and wizard tests -> main_test.go
 - Change schema -> schema.sql
