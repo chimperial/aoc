@@ -18,10 +18,10 @@ schema.sql.
 - AGENTS.md — commands, folder map, task-to-location table, prompt contract, rules
 - docs/loop-state.md — active status, decisions, binding constraints
 - docs/agent-hub/archive.txt — older memory; served index stays under 25 KB
-- main.go — `app`, `hub`, `health` areas: Unix socket server, /healthz, read-only agent hub
+- main.go — `app`, `hub`, `health`, `leaderboard`, `wizard` areas: Unix socket server, /healthz, read-only agent hub and CLIs
 - static/ — `ui` area: embedded static files served at /
 - schema.sql — `data` area: embedded additive SQLite schema
-- main_test.go — `verify` area: handler and schema tests
+- main_test.go — `verify` area: handler, schema and CLI tests
 - scripts/test.sh — `verify` area: tests, build and health check with PASS/FAIL
 - scripts/review.sh — `review` area: review snapshot with Done-when, summary, scope and owner decisions
 - scripts/build_hub_index.sh — `hub` area: regenerate docs/agent-hub/index.txt and archive.txt
@@ -35,6 +35,8 @@ schema.sql.
 - Verify (tests + build + health, no deployed socket/real DB): `./scripts/test.sh`
 - Agent hub link: `./aoc agent-hub token`
 - Rotate agent hub token: `./aoc agent-hub rotate`
+- Leaderboard: `./aoc leaderboard [--refresh]`
+- Session cookie wizard: `./aoc wizard`
 - Commit: `./scripts/commit.sh "<message>"`
 - Review: `./scripts/review.sh "<label>"`
 
@@ -73,6 +75,8 @@ Constraints: <limits, or none>
 | app / routes | `main.go` |
 | health | `main.go` (`/healthz`) |
 | hub | `main.go`, `scripts/build_hub_index.sh`, `docs/agent-hub/` |
+| CLI / leaderboard | `main.go` (`leaderboard`), `main_test.go` |
+| CLI / session wizard | `main.go` (`wizard`), `main_test.go` |
 | ui | `static/` |
 | data / schema | `schema.sql` |
 | install / deploy | `install/*.sh`, `install/README.md` |

@@ -8,14 +8,15 @@
 ## Active
 
 - Status: idle
-- Last task: Agent hub review URL rule (done)
+- Last task: Session cookie wizard (done)
 
 ## Goal
 
 Run aoc as a standalone Go HTTP app on a Unix socket behind Nginx at
 aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
-read-only local agent hub. Also provide a stdlib-only `aoc leaderboard` CLI
-that caches and summarizes the configured Advent of Code private leaderboard.
+read-only local agent hub. Also provide stdlib-only `aoc leaderboard` and
+`aoc wizard` CLIs that cache the configured Advent of Code private leaderboard
+and save the session cookie in an owner-only file.
 
 ## Direction
 
@@ -30,6 +31,9 @@ that caches and summarizes the configured Advent of Code private leaderboard.
   responses without echoing secrets, response bodies or filesystem paths.
 - End-of-task review replies now show the full public review URL only, not the
   local report path; the rule is recorded in AGENTS.md and the served hub.
+- Added `aoc wizard`: guides the owner through finding and saving the session
+  cookie with hidden input, writes it atomically to a 0600 file, and exits
+  non-zero on empty or invalid input without echoing the cookie or a path.
 
 ## Standing knowledge
 
@@ -68,12 +72,14 @@ Constraints: <limits, or none>
   arguments; leaderboard errors stay generic and never print cookies, response
   bodies or filesystem paths.
 - Leaderboard responses are cached in an owner-only file for 15 minutes.
+- The wizard hides cookie input, saves atomically with mode 0600, and prints
+  only generic errors, never the cookie or a filesystem path.
 
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub and leaderboard CLI
-- main_test.go - handler, schema and leaderboard tests
+- main.go - Unix socket server, read-only agent hub, leaderboard and wizard CLIs
+- main_test.go - handler, schema, leaderboard and wizard tests
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
@@ -82,7 +88,8 @@ Constraints: <limits, or none>
 
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
-- Leaderboard cache and error tests -> main_test.go
+- Save the session cookie -> main.go (`wizard` command)
+- Leaderboard and wizard tests -> main_test.go
 - Change schema -> schema.sql
 
 ## Archive

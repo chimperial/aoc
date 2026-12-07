@@ -18,7 +18,7 @@ APP_DOMAIN="aoc.sondoha.com"
   printf '\n## Roles\n\n'
   printf -- '- Human owner: operator\n- Agent: coding agent\n'
   printf '\n## Active\n\n'
-  printf 'status: idle\nlast task: agent hub review URL rule (done)\nowner: operator\n'
+  printf 'status: idle\nlast task: session cookie wizard (done)\nowner: operator\n'
   printf '\n## Direction\n\n'
   printf -- '- Open items: None.\n'
   printf '\n## Recent memory\n\n'
@@ -30,7 +30,7 @@ APP_DOMAIN="aoc.sondoha.com"
   printf '### Constraints\n\n- Never print or leak a registered filesystem path.\n\n'
   printf '### Current decisions\n\n- The local agent hub is read-only and derived from tracked docs.\n\n'
   printf '### Folder map\n\n- main.go, docs/loop-state.md, scripts/review.sh\n\n'
-  printf '### Task → location table\n\n- Add route or handler -> main.go\n'
+  printf '### Task → location table\n\n- Add route or handler -> main.go\n- Leaderboard and wizard -> main.go and main_test.go\n'
   printf '\n## Archive\n\n'
   printf 'archive: archive.txt\nOlder history lives in that file.\n'
   if [ -d docs/agent-hub/reviews ]; then

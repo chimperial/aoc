@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -24,6 +25,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 )
 
 //go:embed schema.sql
@@ -56,6 +58,7 @@ const (
 	aocLeaderboardTTL     = 15 * time.Minute
 	aocLeaderboardAgent   = "aoc.sondoha.com leaderboard CLI (+https://aoc.sondoha.com)"
 	aocLeaderboardMaxBody = 2 << 20
+	aocSessionMaxLen      = 4096
 )
 
 func main() {
@@ -80,6 +83,9 @@ func main() {
 			return
 		case "leaderboard":
 			runLeaderboard(os.Args[2:])
+			return
+		case "wizard":
+			runWizardCommand(os.Args[2:])
 			return
 		default:
 			printUsage()
@@ -154,6 +160,7 @@ func main() {
 func printUsage() {
 	fmt.Println("usage: aoc agent-hub token|rotate")
 	fmt.Println("       aoc leaderboard [--refresh]")
+	fmt.Println("       aoc wizard")
 }
 
 func appBaseDir() string {
@@ -228,6 +235,133 @@ func runAgentHubRotate() {
 	}
 	fmt.Printf("https://%s/agent-hub/%s/index.txt\n", appDomain, token)
 	os.Exit(0)
+}
+
+// session wizard area: guide the owner through saving the session cookie in an
+// owner-only file. The cookie is never echoed, and errors stay generic so no
+// cookie or filesystem path reaches the terminal.
+
+func sessionFilePathFrom(lookupEnv func(string) string) string {
+	if path := strings.TrimSpace(lookupEnv(aocSessionFileEnv)); path != "" {
+		return path
+	}
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", "session")
+}
+
+func printWizardUsage() {
+	fmt.Println("usage: aoc wizard")
+	fmt.Println("Guides you through saving an Advent of Code session cookie in an owner-only file.")
+}
+
+func runWizardCommand(args []string) {
+	if len(args) > 0 {
+		if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+			printWizardUsage()
+			return
+		}
+		printWizardUsage()
+		os.Exit(2)
+	}
+	if err := runSessionWizard(os.Stdin, os.Stdout, sessionFilePathFrom(os.Getenv)); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "No session cookie was saved.")
+		os.Exit(1)
+	}
+}
+
+func runSessionWizard(in io.Reader, out io.Writer, sessionPath string) error {
+	fmt.Fprintln(out, "Advent of Code session cookie wizard")
+	fmt.Fprintln(out)
+	fmt.Fprintln(out, "1. Sign in at https://adventofcode.com/")
+	fmt.Fprintln(out, "2. Open your browser developer tools and find the 'session' cookie for adventofcode.com.")
+	fmt.Fprintln(out, "3. Copy only the cookie value. Do not share it or paste it into chat or logs.")
+	fmt.Fprintln(out)
+
+	raw, err := readSecretLine(in, out, "Paste the session cookie (input is hidden): ")
+	if err != nil {
+		return errors.New("could not read the session cookie")
+	}
+	cookie, err := validSessionCookie(raw)
+	if err != nil {
+		return err
+	}
+	if err := writeOwnerOnlyFile(sessionPath, []byte(cookie+"\n")); err != nil {
+		return errors.New("could not save the session cookie")
+	}
+	fmt.Fprintln(out, "Saved the session cookie in the owner-only session file (mode 0600).")
+	fmt.Fprintln(out, "Run 'aoc leaderboard' to check it.")
+	return nil
+}
+
+// disableEcho turns off terminal echo for f and returns a restore function. It
+// reports false when f is not a terminal, so piped input still works.
+func disableEcho(f *os.File) (func(), bool) {
+	fd := f.Fd()
+	var old syscall.Termios
+	if _, _, errno := syscall.Syscall6(syscall.SYS_IOCTL, fd, uintptr(syscall.TCGETS), uintptr(unsafe.Pointer(&old)), 0, 0, 0); errno != 0 {
+		return nil, false
+	}
+	next := old
+	next.Lflag &^= syscall.ECHO
+	if _, _, errno := syscall.Syscall6(syscall.SYS_IOCTL, fd, uintptr(syscall.TCSETS), uintptr(unsafe.Pointer(&next)), 0, 0, 0); errno != 0 {
+		return nil, false
+	}
+	return func() {
+		_, _, _ = syscall.Syscall6(syscall.SYS_IOCTL, fd, uintptr(syscall.TCSETS), uintptr(unsafe.Pointer(&old)), 0, 0, 0)
+	}, true
+}
+
+func readSecretLine(in io.Reader, out io.Writer, prompt string) (string, error) {
+	fmt.Fprint(out, prompt)
+	restore := func() {}
+	if f, ok := in.(*os.File); ok {
+		if r, ok := disableEcho(f); ok {
+			restore = r
+		}
+	}
+	defer func() {
+		restore()
+		fmt.Fprintln(out)
+	}()
+
+	line, err := bufio.NewReader(in).ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// writeOwnerOnlyFile replaces path with data using a same-directory temporary
+// file that is owner-only before the rename.
+func writeOwnerOnlyFile(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	if err := tmp.Chmod(0600); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 // leaderboard area: fetch, cache and summarize the configured private board.
@@ -322,6 +456,9 @@ func validSessionCookie(raw string) (string, error) {
 	if strings.ContainsAny(cookie, "\r\n\t ;") {
 		return "", errors.New("AoC session cookie contains invalid characters")
 	}
+	if len(cookie) > aocSessionMaxLen {
+		return "", errors.New("AoC session cookie is too long")
+	}
 	return cookie, nil
 }
 
@@ -331,10 +468,7 @@ func readSessionCookieFrom(lookupEnv func(string) string) (string, error) {
 	if raw := lookupEnv(aocSessionEnv); strings.TrimSpace(raw) != "" {
 		return validSessionCookie(raw)
 	}
-	sessionPath := strings.TrimSpace(lookupEnv(aocSessionFileEnv))
-	if sessionPath == "" {
-		sessionPath = filepath.Join(appBaseDir(), ".tmp", "aoc", "session")
-	}
+	sessionPath := sessionFilePathFrom(lookupEnv)
 	file, err := os.Open(sessionPath)
 	if err != nil {
 		return "", errors.New("AoC session cookie is missing")
@@ -390,34 +524,7 @@ func writeLeaderboardCache(cachePath string, now time.Time, body []byte) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(cachePath)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-	tmp, err := os.CreateTemp(dir, ".leaderboard-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	if err := tmp.Chmod(0600); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return err
-	}
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
-		return err
-	}
-	if err := os.Rename(tmpName, cachePath); err != nil {
-		os.Remove(tmpName)
-		return err
-	}
-	return nil
+	return writeOwnerOnlyFile(cachePath, data)
 }
 
 func (o leaderboardOptions) endpoint() string {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -447,6 +448,108 @@ func TestSessionCookieFilePermissions(t *testing.T) {
 	}
 	if _, err := readSessionCookieFrom(lookup); err == nil {
 		t.Fatal("group/world-readable session file should be rejected")
+	}
+}
+
+func TestWizardSavesOwnerOnlySession(t *testing.T) {
+	sessionPath := filepath.Join(t.TempDir(), "aoc", "session")
+	const cookie = "abc123def456"
+	var out bytes.Buffer
+
+	if err := runSessionWizard(strings.NewReader(cookie+"\n"), &out, sessionPath); err != nil {
+		t.Fatalf("wizard failed: %v", err)
+	}
+	data, err := os.ReadFile(sessionPath)
+	if err != nil {
+		t.Fatal("wizard did not write the session file")
+	}
+	if strings.TrimSpace(string(data)) != cookie {
+		t.Fatal("wizard wrote an unexpected session value")
+	}
+	info, err := os.Stat(sessionPath)
+	if err != nil {
+		t.Fatal("could not stat the session file")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("session file mode = %04o, want 0600", perm)
+	}
+	text := out.String()
+	if strings.Contains(text, cookie) {
+		t.Fatal("wizard echoed the session cookie")
+	}
+	if strings.Contains(text, sessionPath) || strings.Contains(text, filepath.Dir(sessionPath)) {
+		t.Fatal("wizard leaked a filesystem path")
+	}
+}
+
+func TestWizardRejectsEmptyCookie(t *testing.T) {
+	sessionPath := filepath.Join(t.TempDir(), "session")
+	var out bytes.Buffer
+
+	err := runSessionWizard(strings.NewReader("\n"), &out, sessionPath)
+	if err == nil {
+		t.Fatal("empty cookie should fail")
+	}
+	if _, statErr := os.Stat(sessionPath); !os.IsNotExist(statErr) {
+		t.Fatal("empty cookie should not create a session file")
+	}
+	if strings.Contains(err.Error(), sessionPath) {
+		t.Fatal("error leaked the session path")
+	}
+}
+
+func TestWizardRejectsInvalidCookie(t *testing.T) {
+	inputs := []string{
+		"abc def\n",
+		strings.Repeat("a", aocSessionMaxLen+1) + "\n",
+	}
+	for _, input := range inputs {
+		sessionPath := filepath.Join(t.TempDir(), "session")
+		var out bytes.Buffer
+		if err := runSessionWizard(strings.NewReader(input), &out, sessionPath); err == nil {
+			t.Fatal("invalid cookie should fail")
+		}
+		if _, err := os.Stat(sessionPath); !os.IsNotExist(err) {
+			t.Fatal("invalid cookie should not create a session file")
+		}
+	}
+}
+
+func TestWriteOwnerOnlyFileTightensPermissions(t *testing.T) {
+	sessionPath := filepath.Join(t.TempDir(), "session")
+	if err := os.WriteFile(sessionPath, []byte("old\n"), 0644); err != nil {
+		t.Fatal("could not seed the session file")
+	}
+	if err := writeOwnerOnlyFile(sessionPath, []byte("new\n")); err != nil {
+		t.Fatal("owner-only write failed")
+	}
+	info, err := os.Stat(sessionPath)
+	if err != nil {
+		t.Fatal("could not stat the session file")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("session file mode = %04o, want 0600", perm)
+	}
+}
+
+func TestWizardWriteErrorIsGeneric(t *testing.T) {
+	dir := t.TempDir()
+	blocked := filepath.Join(dir, "blocked")
+	if err := os.WriteFile(blocked, []byte("x"), 0600); err != nil {
+		t.Fatal("could not create the blocking file")
+	}
+	const cookie = "secret-cookie-value"
+	var out bytes.Buffer
+
+	err := runSessionWizard(strings.NewReader(cookie+"\n"), &out, filepath.Join(blocked, "session"))
+	if err == nil {
+		t.Fatal("write failure should fail the wizard")
+	}
+	if strings.Contains(err.Error(), cookie) {
+		t.Fatal("error leaked the session cookie")
+	}
+	if strings.Contains(err.Error(), dir) || strings.Contains(err.Error(), blocked) {
+		t.Fatal("error leaked a filesystem path")
 	}
 }
 
