@@ -14,7 +14,7 @@ policy: read-only status, no dispatch
 ## Active
 
 status: idle
-last task: day puzzle refresh flag (done)
+last task: Day 1 Parts One and Two solver (done)
 owner: operator
 
 ## Direction
@@ -62,7 +62,7 @@ Constraints: <limits, or none>
 
 - Add route or handler -> main.go
 - Leaderboard, day (including `--refresh`) and wizard -> main.go and main_test.go
-- Input fetch and day 1 solver -> main.go (`input`, `solve`) and main_test.go
+- Input fetch and Day 1 Parts One/Two solver -> main.go (`input`, `solve`) and main_test.go
 
 ## Archive
 
@@ -75,6 +75,7 @@ review: review/20261207170559.txt
 review: review/20261207170612.txt
 review: review/20261207171423.txt
 review: review/20261207172128.txt
+review: review/20261207172648.txt
 
 ## Loop state snapshot
 
@@ -88,7 +89,7 @@ review: review/20261207172128.txt
 ## Active
 
 - Status: idle
-- Last task: Day puzzle refresh flag (done)
+- Last task: Day 1 Parts One and Two solver (done)
 
 ## Goal
 
@@ -97,8 +98,8 @@ aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
 read-only local agent hub. Also provide stdlib-only `aoc leaderboard`,
 `aoc day`, `aoc input`, `aoc solve` and `aoc wizard` CLIs that cache the
 configured Advent of Code private leaderboard, fetch and summarize a day
-puzzle, fetch and solve a day input, and save the session cookie in an
-owner-only file.
+puzzle, fetch and solve both parts of a day input, and save the session cookie
+in an owner-only file.
 
 ## Direction
 
@@ -130,6 +131,9 @@ owner-only file.
   cache, refetches the page through the same generic error path, keeps the
   cache owner-only at mode 0600, and extracts every `day-desc` article,
   including Part Two when it is present.
+- Extended the Day 1 solver to print Part One (three most frequent IDs) and
+  Part Two (three least frequent IDs) with smaller-ID tie-breaking, checked
+  products, and a non-zero exit for fewer than three distinct IDs or overflow.
 
 ## Standing knowledge
 
@@ -174,8 +178,9 @@ Constraints: <limits, or none>
   to the readable puzzle text from every article section, with `--refresh`
   bypassing the cache.
 - Day inputs are cached per day in an owner-only file for 24 hours; the day 1
-  solver skips invalid tokens, breaks ties by smaller ID and fails below three
-  distinct IDs.
+  solver skips invalid tokens, ranks Part One by highest frequency and Part Two
+  by lowest frequency, breaks ties by smaller ID, and fails below three
+  distinct IDs or on product overflow.
 
 ### Folder map
 
@@ -191,7 +196,7 @@ Constraints: <limits, or none>
 - Add route or handler -> main.go
 - Fetch or cache the leaderboard -> main.go (`leaderboard` command)
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
-- Fetch or cache a day input and solve day 1 -> main.go (`input` and `solve` commands)
+- Fetch or cache a day input and solve day 1 Parts One/Two -> main.go (`input` and `solve` commands)
 - Save the session cookie -> main.go (`wizard` command)
 - Leaderboard, day, input, solver and wizard tests -> main_test.go
 - Change schema -> schema.sql

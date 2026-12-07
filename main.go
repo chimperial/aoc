@@ -1099,10 +1099,15 @@ type inputOptions struct {
 	Day       int
 }
 
-type day1Solution struct {
+type day1Part struct {
 	IDs     []int64
 	Counts  []int
 	Product int64
+}
+
+type day1Solution struct {
+	PartOne day1Part
+	PartTwo day1Part
 }
 
 type idCount struct {
@@ -1118,7 +1123,7 @@ func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1: the product of the three most frequent integer IDs.")
+	fmt.Println("With --solve, solves day 1 Part One (most frequent) and Part Two (least frequent) integer IDs.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1220,15 +1225,21 @@ func day1Summary(solution day1Solution, cached bool) string {
 	if cached {
 		out.WriteString("(cached)\n")
 	}
-	fmt.Fprintf(&out, "most frequent IDs: %d, %d, %d\n",
-		solution.IDs[0], solution.IDs[1], solution.IDs[2])
-	fmt.Fprintf(&out, "product: %d\n", solution.Product)
+	writeDay1Part(&out, "part one", "most frequent", solution.PartOne)
+	writeDay1Part(&out, "part two", "least frequent", solution.PartTwo)
 	return out.String()
 }
 
-// solveDay1 counts the integer IDs in the input, keeps the three most frequent
-// IDs (ties sorted by smaller ID) and multiplies them. Non-integer and negative
-// tokens are ignored, and fewer than three distinct IDs is an error.
+func writeDay1Part(out *strings.Builder, part, ranking string, result day1Part) {
+	fmt.Fprintf(out, "%s %s IDs: %d, %d, %d\n",
+		part, ranking, result.IDs[0], result.IDs[1], result.IDs[2])
+	fmt.Fprintf(out, "%s product: %d\n", part, result.Product)
+}
+
+// solveDay1 counts the integer IDs in the input. Part One multiplies the three
+// most frequent IDs and Part Two the three least frequent IDs, both breaking
+// ties by smaller ID. Non-integer and negative tokens are ignored, and fewer
+// than three distinct IDs is an error.
 func solveDay1(text string) (day1Solution, error) {
 	counts := make(map[int64]int)
 	for _, field := range strings.Fields(text) {
@@ -1252,22 +1263,50 @@ func solveDay1(text string) (day1Solution, error) {
 		}
 		return ranked[i].ID < ranked[j].ID
 	})
+	least := append([]idCount(nil), ranked...)
+	sort.Slice(least, func(i, j int) bool {
+		if least[i].Count != least[j].Count {
+			return least[i].Count < least[j].Count
+		}
+		return least[i].ID < least[j].ID
+	})
 
-	solution := day1Solution{
-		IDs:    make([]int64, 0, 3),
-		Counts: make([]int, 0, 3),
+	partOne, err := day1PartFromRanked(ranked[:3])
+	if err != nil {
+		return day1Solution{}, err
+	}
+	partTwo, err := day1PartFromRanked(least[:3])
+	if err != nil {
+		return day1Solution{}, err
+	}
+	return day1Solution{PartOne: partOne, PartTwo: partTwo}, nil
+}
+
+func day1PartFromRanked(items []idCount) (day1Part, error) {
+	part := day1Part{
+		IDs:    make([]int64, 0, len(items)),
+		Counts: make([]int, 0, len(items)),
+	}
+	hasZero := false
+	for _, item := range items {
+		if item.ID == 0 {
+			hasZero = true
+		}
+		part.IDs = append(part.IDs, item.ID)
+		part.Counts = append(part.Counts, item.Count)
+	}
+	if hasZero {
+		return part, nil
 	}
 	product := int64(1)
-	for _, item := range ranked[:3] {
-		if item.ID != 0 && product > math.MaxInt64/item.ID {
-			return day1Solution{}, errors.New("day 1 product is too large")
+	for _, id := range part.IDs {
+		if product > math.MaxInt64/id {
+			return day1Part{}, errors.New("day 1 product is too large")
 		}
-		product *= item.ID
-		solution.IDs = append(solution.IDs, item.ID)
-		solution.Counts = append(solution.Counts, item.Count)
+		product *= id
 	}
-	solution.Product = product
-	return solution, nil
+	part.Product = product
+	return part, nil
 }
 
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {

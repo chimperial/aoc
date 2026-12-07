@@ -1178,19 +1178,28 @@ func TestInputInvalidResponseDoesNotLeak(t *testing.T) {
 	}
 }
 
-func TestSolveDay1CountsAndProduct(t *testing.T) {
+func TestSolveDay1CountsAndProducts(t *testing.T) {
 	solution, err := solveDay1("5 5 5 3 3 7 7 7 7 2 2 2 2 2")
 	if err != nil {
 		t.Fatalf("solve failed: %v", err)
 	}
 	wantIDs := []int64{2, 7, 5}
 	for i, want := range wantIDs {
-		if solution.IDs[i] != want {
-			t.Fatalf("ID %d = %d, want %d", i, solution.IDs[i], want)
+		if solution.PartOne.IDs[i] != want {
+			t.Fatalf("part one ID %d = %d, want %d", i, solution.PartOne.IDs[i], want)
 		}
 	}
-	if solution.Product != 70 {
-		t.Fatalf("product = %d, want 70", solution.Product)
+	if solution.PartOne.Product != 70 {
+		t.Fatalf("part one product = %d, want 70", solution.PartOne.Product)
+	}
+	wantLeastIDs := []int64{3, 5, 7}
+	for i, want := range wantLeastIDs {
+		if solution.PartTwo.IDs[i] != want {
+			t.Fatalf("part two ID %d = %d, want %d", i, solution.PartTwo.IDs[i], want)
+		}
+	}
+	if solution.PartTwo.Product != 105 {
+		t.Fatalf("part two product = %d, want 105", solution.PartTwo.Product)
 	}
 }
 
@@ -1201,12 +1210,21 @@ func TestSolveDay1TieBreaksBySmallerID(t *testing.T) {
 	}
 	wantIDs := []int64{1, 4, 6}
 	for i, want := range wantIDs {
-		if solution.IDs[i] != want {
-			t.Fatalf("ID %d = %d, want %d (ties break by smaller ID)", i, solution.IDs[i], want)
+		if solution.PartOne.IDs[i] != want {
+			t.Fatalf("part one ID %d = %d, want %d (ties break by smaller ID)", i, solution.PartOne.IDs[i], want)
 		}
 	}
-	if solution.Product != 24 {
-		t.Fatalf("product = %d, want 24", solution.Product)
+	if solution.PartOne.Product != 24 {
+		t.Fatalf("part one product = %d, want 24", solution.PartOne.Product)
+	}
+	wantLeastIDs := []int64{4, 6, 9}
+	for i, want := range wantLeastIDs {
+		if solution.PartTwo.IDs[i] != want {
+			t.Fatalf("part two ID %d = %d, want %d (ties break by smaller ID)", i, solution.PartTwo.IDs[i], want)
+		}
+	}
+	if solution.PartTwo.Product != 216 {
+		t.Fatalf("part two product = %d, want 216", solution.PartTwo.Product)
 	}
 }
 
@@ -1217,12 +1235,21 @@ func TestSolveDay1SkipsInvalidTokens(t *testing.T) {
 	}
 	wantIDs := []int64{3, 1, 2}
 	for i, want := range wantIDs {
-		if solution.IDs[i] != want {
-			t.Fatalf("ID %d = %d, want %d", i, solution.IDs[i], want)
+		if solution.PartOne.IDs[i] != want {
+			t.Fatalf("part one ID %d = %d, want %d", i, solution.PartOne.IDs[i], want)
 		}
 	}
-	if solution.Product != 6 {
-		t.Fatalf("product = %d, want 6", solution.Product)
+	if solution.PartOne.Product != 6 {
+		t.Fatalf("part one product = %d, want 6", solution.PartOne.Product)
+	}
+	wantLeastIDs := []int64{1, 2, 3}
+	for i, want := range wantLeastIDs {
+		if solution.PartTwo.IDs[i] != want {
+			t.Fatalf("part two ID %d = %d, want %d", i, solution.PartTwo.IDs[i], want)
+		}
+	}
+	if solution.PartTwo.Product != 6 {
+		t.Fatalf("part two product = %d, want 6", solution.PartTwo.Product)
 	}
 }
 
@@ -1235,9 +1262,14 @@ func TestSolveDay1NeedsThreeIDs(t *testing.T) {
 }
 
 func TestSolveDay1Overflow(t *testing.T) {
-	input := fmt.Sprintf("%d %d %d", int64(math.MaxInt64), int64(math.MaxInt64-1), int64(math.MaxInt64-2))
-	if _, err := solveDay1(input); err == nil {
-		t.Fatal("overflowing product should fail")
+	huge := fmt.Sprintf("%d %d %d", int64(math.MaxInt64), int64(math.MaxInt64-1), int64(math.MaxInt64-2))
+	if _, err := solveDay1(huge); err == nil {
+		t.Fatal("overflowing part one product should fail")
+	}
+	partTwoOverflow := fmt.Sprintf("2 2 2 2 3 3 3 3 4 4 4 4 %d %d %d",
+		int64(math.MaxInt64), int64(math.MaxInt64-1), int64(math.MaxInt64-2))
+	if _, err := solveDay1(partTwoOverflow); err == nil {
+		t.Fatal("overflowing part two product should fail")
 	}
 }
 
@@ -1245,14 +1277,23 @@ func TestInputAndDay1SummaryHeaders(t *testing.T) {
 	if out := inputSummary(2, "12 34\n", true); !strings.Contains(out, "day 2 input") || !strings.Contains(out, "(cached)") || !strings.Contains(out, "12 34") {
 		t.Fatalf("input summary = %q", out)
 	}
-	solution, err := solveDay1("4 4 5 5 6 6")
+	solution, err := solveDay1("4 4 5 5 6 6 7 7 7")
 	if err != nil {
 		t.Fatalf("solve failed: %v", err)
 	}
 	out := day1Summary(solution, false)
-	for _, want := range []string{"day 1 solution", "most frequent IDs: 4, 5, 6", "product: 120"} {
+	for _, want := range []string{
+		"day 1 solution",
+		"part one most frequent IDs: 7, 4, 5",
+		"part one product: 140",
+		"part two least frequent IDs: 4, 5, 6",
+		"part two product: 120",
+	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("day 1 summary missing %q:\n%s", want, out)
 		}
+	}
+	if cachedOut := day1Summary(solution, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 1 summary missing cache marker:\n%s", cachedOut)
 	}
 }
