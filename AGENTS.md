@@ -60,7 +60,7 @@ Constraints: <limits, or none>
 - Keep the local hub read-only and under the 25 KB index limit; it must not dispatch work. Move older memory to docs/agent-hub/archive.txt.
 - Organize code by named feature area, and keep the task-to-location table current for each area.
 - Deploy stops and restarts only this app's own listeners or service and can never affect other apps, including gbase.
-- Keep reviews listing every Done-when item as met, not met or unverified, with a short change summary, "Out of scope" and "Needs owner decision" sections (present even when empty), and the full public URL.
+- Keep reviews listing every Done-when item as met, not met or unverified, with a short change summary, "Out of scope" and "Needs owner decision" sections (present even when empty), and the full public URL. End-of-task review replies show the full public review URL only, not the local report path.
 
 ## Constraints
 
@@ -86,5 +86,5 @@ Constraints: <limits, or none>
 2. Update docs/loop-state.md with the task, status and commit.
 3. Commit with ./scripts/commit.sh "<message>".
 4. Run ./scripts/review.sh "<label>" and read the written report.
-5. Reply with the report path and any open items.
+5. Reply with the full public review URL only.
 `

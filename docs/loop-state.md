@@ -8,7 +8,7 @@
 ## Active
 
 - Status: idle
-- Last task: Advent of Code leaderboard CLI (done)
+- Last task: Agent hub review URL rule (done)
 
 ## Goal
 
@@ -28,6 +28,8 @@ that caches and summarizes the configured Advent of Code private leaderboard.
   sends a clear User-Agent, caches the JSON for 15 minutes, prints a ranked
   summary, and exits non-zero on missing or invalid cookies and non-200
   responses without echoing secrets, response bodies or filesystem paths.
+- End-of-task review replies now show the full public review URL only, not the
+  local report path; the rule is recorded in AGENTS.md and the served hub.
 
 ## Standing knowledge
 
@@ -52,6 +54,8 @@ Constraints: <limits, or none>
 - Never copy secrets, cookies or private paths into code, docs or logs.
 - Keep the local hub read-only; it must not dispatch work.
 - Deploy must never affect other apps.
+- End-of-task review replies show the full public review URL only, not the
+  local report path.
 
 ### Constraints
 

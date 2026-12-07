@@ -153,6 +153,12 @@ func TestAgentHubIndexServed(t *testing.T) {
 	}
 }
 
+func TestAgentHubCarriesReviewURLRule(t *testing.T) {
+	if !strings.Contains(agentHubIndex, "public review URL only") {
+		t.Fatal("agent hub index is missing the public review URL rule")
+	}
+}
+
 func TestStaticRootServed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
