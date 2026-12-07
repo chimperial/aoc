@@ -192,7 +192,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3 [--refresh]")
 	fmt.Println("       aoc wizard")
 }
 
@@ -1133,7 +1133,7 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
 	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance) or day 3 (tree-corner squares).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
