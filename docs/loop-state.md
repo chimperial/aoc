@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Day 7 location-instruction solvers and submission (done)
-- Commit: pending (day 7)
+- Commit: d321d92 (day 7)
 
 ## Goal
 
