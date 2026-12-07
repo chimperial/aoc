@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Day 5 microwave reachable-value solvers and submission (done)
-- Commit: see `git log -1` (day 5)
+- Commit: bb567e7 (day 5)
 
 ## Goal
 
