@@ -113,7 +113,7 @@ review: review/20261207201010.txt
 
 - Status: idle
 - Last task: Vietnamese explain pages and conditional day index (done)
-- Commit: pending (explain)
+- Commit: f273606 (explain)
 
 ## Goal
 

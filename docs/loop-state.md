@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Vietnamese explain pages and conditional day index (done)
-- Commit: pending (explain)
+- Commit: f273606 (explain)
 
 ## Goal
 
