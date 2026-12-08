@@ -30,6 +30,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 	"unsafe"
 )
 
@@ -225,7 +226,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc race <n> [--refresh]")
 	fmt.Println("       aoc daily [--run] [--wait]")
@@ -1180,6 +1181,11 @@ type day7Solution struct {
 	PartTwo string
 }
 
+type day8Solution struct {
+	PartOne string
+	PartTwo string
+}
+
 // day7Point is a location scaled by two, so offset and halfway instructions
 // stay exact integers even when a midpoint lands on a half coordinate.
 type day7Point struct {
@@ -1239,9 +1245,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates) or day 7 (SHOVEL coordinates).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates) or day 8 (generated password).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1287,7 +1293,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
 		os.Exit(2)
 	}
 
@@ -1365,6 +1371,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day7Summary(solution, cached))
+	case 8:
+		solution, err := solveDay8(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day8Summary(solution, cached))
 	}
 }
 
@@ -1462,6 +1475,19 @@ func day7Summary(solution day7Solution, cached bool) string {
 	}
 	fmt.Fprintf(&out, "part one coordinates: %s\n", solution.PartOne)
 	fmt.Fprintf(&out, "part two coordinates: %s\n", solution.PartTwo)
+	return out.String()
+}
+
+func day8Summary(solution day8Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 8 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one password: %s\n", solution.PartOne)
+	if solution.PartTwo != "" {
+		fmt.Fprintf(&out, "part two password: %s\n", solution.PartTwo)
+	}
 	return out.String()
 }
 
@@ -2496,6 +2522,179 @@ func formatDay7Scaled(value int64) string {
 	return whole + ".5"
 }
 
+// day8Params is the seed and the 1-based window that selects the password.
+type day8Params struct {
+	Seed   string
+	Start  int64
+	Length int64
+}
+
+// day8PartTwoOffset is added to the password start for Part Two.
+const day8PartTwoOffset int64 = 100000000000000
+
+// solveDay8 extends the seed one step at a time. Step N copies the N letters
+// starting at the Nth letter, reversed, onto the end of the string. Part Two
+// moves the start far past what can be built, so both parts read characters by
+// walking the append steps backwards instead of materializing the string.
+func solveDay8(text string) (day8Solution, error) {
+	params, err := parseDay8Params(text)
+	if err != nil {
+		return day8Solution{}, err
+	}
+	partOne, err := day8Password(params, params.Start)
+	if err != nil {
+		return day8Solution{}, err
+	}
+	if params.Start > math.MaxInt64-day8PartTwoOffset {
+		return day8Solution{}, errors.New("day 8 password start is too large")
+	}
+	partTwo, err := day8Password(params, params.Start+day8PartTwoOffset)
+	if err != nil {
+		return day8Solution{}, err
+	}
+	return day8Solution{PartOne: partOne, PartTwo: partTwo}, nil
+}
+
+func parseDay8Params(text string) (day8Params, error) {
+	var params day8Params
+	var haveSeed, haveStart, haveLength bool
+	for _, line := range strings.Split(text, "\n") {
+		key, value, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		key = strings.ToLower(strings.TrimSpace(key))
+		value = strings.TrimSpace(value)
+		switch key {
+		case "seed":
+			params.Seed = value
+			haveSeed = true
+		case "password start":
+			start, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || start < 1 {
+				return day8Params{}, errors.New("day 8 password start must be a positive whole number")
+			}
+			params.Start = start
+			haveStart = true
+		case "password length":
+			length, err := strconv.ParseInt(value, 10, 64)
+			if err != nil || length < 1 {
+				return day8Params{}, errors.New("day 8 password length must be a positive whole number")
+			}
+			params.Length = length
+			haveLength = true
+		}
+	}
+	if !haveSeed || params.Seed == "" {
+		return day8Params{}, errors.New("day 8 input needs a seed")
+	}
+	for _, letter := range params.Seed {
+		if !unicode.IsLetter(letter) {
+			return day8Params{}, errors.New("day 8 seed must be letters")
+		}
+	}
+	if !haveStart || !haveLength {
+		return day8Params{}, errors.New("day 8 input needs a password start and length")
+	}
+	if params.Start > math.MaxInt64-params.Length+1 {
+		return day8Params{}, errors.New("day 8 password window is too large")
+	}
+	return params, nil
+}
+
+// day8Length is the length after n extension steps: the seed plus 1+2+...+n.
+func day8Length(seedLength, n int64) (int64, bool) {
+	if n < 0 {
+		return 0, false
+	}
+	triangle := day8Triangle(n)
+	if triangle > math.MaxInt64-seedLength {
+		return 0, false
+	}
+	return seedLength + triangle, true
+}
+
+// day8Triangle returns n*(n+1)/2, or MaxInt64 when it would overflow.
+func day8Triangle(n int64) int64 {
+	if n <= 0 {
+		return 0
+	}
+	if n > math.MaxInt64/(n+1) {
+		return math.MaxInt64
+	}
+	return n * (n + 1) / 2
+}
+
+// day8Password reads Length letters starting at the 1-based start.
+func day8Password(params day8Params, start int64) (string, error) {
+	var out strings.Builder
+	for i := int64(0); i < params.Length; i++ {
+		letter, err := day8LetterAt(params, start-1+i)
+		if err != nil {
+			return "", err
+		}
+		out.WriteByte(letter)
+	}
+	return out.String(), nil
+}
+
+// day8LetterAt returns the letter at a 0-based position. It finds the smallest
+// step whose string contains the position; inside the appended part of that
+// step the letter came from the mirrored source index one step earlier, so the
+// position shrinks quickly and the walk needs only a handful of steps.
+func day8LetterAt(params day8Params, position int64) (byte, error) {
+	seedLength := int64(len(params.Seed))
+	if position < 0 {
+		return 0, errors.New("day 8 password position must be positive")
+	}
+	for {
+		if position < seedLength {
+			return params.Seed[position], nil
+		}
+		step, err := day8StepFor(params.Seed, position)
+		if err != nil {
+			return 0, err
+		}
+		before, ok := day8Length(seedLength, step-1)
+		if !ok || before < 2*step-1 {
+			return 0, errors.New("day 8 password position is beyond the generated string")
+		}
+		copiedFrom := before + 2*step - 2 - position
+		if copiedFrom < 0 || copiedFrom >= before {
+			return 0, errors.New("day 8 password position is beyond the generated string")
+		}
+		position = copiedFrom
+	}
+}
+
+// day8StepFor returns the smallest n >= 1 whose string length exceeds position.
+func day8StepFor(seed string, position int64) (int64, error) {
+	seedLength := int64(len(seed))
+	need := position - seedLength
+	if need < 0 {
+		return 0, nil
+	}
+	if need > math.MaxInt64/2 {
+		return 0, errors.New("day 8 password position is too large")
+	}
+	// Smallest n with n*(n+1)/2 > need.
+	n := int64(math.Sqrt(float64(2 * need)))
+	for n > 1 && day8Triangle(n-1) > need {
+		n--
+	}
+	for day8Triangle(n) <= need {
+		n++
+	}
+	if n < 1 {
+		n = 1
+	}
+	length, ok := day8Length(seedLength, n)
+	if !ok || position >= length {
+		return 0, errors.New("day 8 password position is beyond the generated string")
+	}
+	return n, nil
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -2656,13 +2855,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 7
+	return day >= 1 && day <= 8
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6 and 7 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -2686,7 +2885,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
 		os.Exit(2)
 	}
 
@@ -2802,6 +3001,16 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 			{Level: 1, Value: solution.PartOne},
 			{Level: 2, Value: solution.PartTwo},
 		}, nil
+	case 8:
+		solution, err := solveDay8(input)
+		if err != nil {
+			return nil, err
+		}
+		answers := []dayAnswer{{Level: 1, Value: solution.PartOne}}
+		if solution.PartTwo != "" {
+			answers = append(answers, dayAnswer{Level: 2, Value: solution.PartTwo})
+		}
+		return answers, nil
 	default:
 		return nil, errors.New("no solver for this day")
 	}
@@ -3308,7 +3517,7 @@ func writeRaceState(statePath string, state raceState) error {
 func printRaceUsage() {
 	fmt.Println("usage: aoc race <n> [--refresh]")
 	fmt.Println("Fast-tracks Advent of Code 2026 day <n> (1-25): the first run submits part one and prints done, later runs submit part two.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6 and 7 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers.")
 	fmt.Println("Race progress is kept in an owner-only per-day state file; no cookie, response body or path is printed.")
 }
 
@@ -3332,7 +3541,7 @@ func runRace(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
 		os.Exit(2)
 	}
 
@@ -3369,7 +3578,7 @@ func runRaceOnce(ctx context.Context, opts raceOptions, out io.Writer) error {
 		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
 	}
 	if !dayHasSolver(opts.Day) {
-		return errors.New("only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
+		return errors.New("only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
 	}
 	if strings.TrimSpace(opts.StatePath) == "" {
 		return errors.New("race state path is empty")
@@ -3500,6 +3709,8 @@ func explainStory(day int) string {
 		return "Bạn bước vào một căn phòng tối có lưới đèn hình vuông. Một danh sách dây nối cho biết những đèn nào kề nhau, nhưng vị trí của chúng đã bị xóa."
 	case 7:
 		return "Bạn nhận được một tấm bản đồ cổ với các chỉ dẫn vị trí: tọa độ tuyệt đối, vị trí tương đối và vị trí nằm giữa hai địa điểm. Cần giải mã để tìm đúng vật phẩm."
+	case 8:
+		return "Bạn đến trạm dừng chân trước khu thu gom neutrino dưới lòng đất. Để mở cổng, bạn phải đọc đúng mật khẩu do một chương trình kéo dài chuỗi hạt giống tạo ra."
 	default:
 		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Câu chuyện và bối cảnh của ngày này sẽ được bổ sung khi bộ giải hoàn thiện.", day, aocDayYear)
 	}
@@ -3523,6 +3734,8 @@ func explainProblem(day int) string {
 		return "Mỗi dòng ID-other,other,... là các dây nối giữa những đèn kề nhau. Phần Một dựng lại lưới vuông và in ID của đèn ở chính giữa. Phần Hai xoay hoặc lật lưới sao cho đèn 1, 2, 3 lần lượt nằm ở (47,30), (29,59), (56,35), rồi in tọa độ của đèn 2026."
 	case 7:
 		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần lập và giải các phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
+	case 8:
+		return "Đầu vào cho một chuỗi hạt giống, vị trí bắt đầu và độ dài mật khẩu. Ở mỗi bước N, chương trình lấy N chữ cái bắt đầu từ vị trí thứ N của chuỗi hiện tại, đảo ngược rồi nối vào cuối chuỗi. Phần Một đọc mật khẩu từ vị trí đã cho. Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu rồi đọc mật khẩu mới, nên không thể tạo cả chuỗi mà phải lần ngược từng bước."
 	default:
 		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, trang giữ các bước đọc đề và xác định hai câu hỏi của Phần Một và Phần Hai."
 	}
@@ -3573,6 +3786,13 @@ func explainApproach(day int) []string {
 			"Lưu tọa độ ở dạng nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách.",
 			"Mỗi chỉ dẫn tạo một phương trình bậc nhất; giải các phương trình để tìm vị trí.",
 			"Phần Một đọc vị trí SHOVEL; Phần Hai đọc vị trí có tên X, chỉ báo kết quả khi vị trí mục tiêu không phụ thuộc ẩn chưa xác định.",
+		}
+	case 8:
+		return []string{
+			"Đọc hạt giống, vị trí bắt đầu và độ dài; chuỗi sau N bước dài bằng hạt giống cộng 1+2+...+N.",
+			"Với một vị trí rất lớn, tìm bước N nhỏ nhất mà chuỗi sau bước đó đã chứa vị trí cần đọc.",
+			"Nếu vị trí nằm trong phần vừa nối thêm, chữ cái cần lấy đối xứng với một vị trí trong chuỗi trước bước đó; lặp lại đến khi vị trí rơi vào hạt giống.",
+			"Phần Một đọc theo vị trí gốc; Phần Hai cộng 100000000000000 vào vị trí bắt đầu rồi đọc cùng độ dài.",
 		}
 	default:
 		return []string{
@@ -3808,6 +4028,37 @@ X = ((A[0] + SHOVEL[0]) // 2, (A[1] + SHOVEL[1]) // 2)
 print(X[0] / 2, X[1] / 2)
 # 2.5 4.5`,
 				Explanation: "Bộ giải lưu tọa độ nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách mà không dùng số thực. Sau khi giải các phương trình, kết quả được chia lại cho 2 khi in, nên X hiện ra là 2.5,4.5.",
+			},
+		}
+	case 8:
+		return []explainExample{
+			{
+				Code: `def extend(seed, need):
+    text = seed
+    step = 1
+    while len(text) < need:
+        text += text[step - 1:2 * step - 1][::-1]
+        step += 1
+    return text
+
+text = extend("abcde", 67)
+password = text[59:59 + 8]
+# password = "dceacbed"`,
+				Explanation: "Đoạn mã mở rộng chuỗi từng bước: bước N lấy N chữ cái bắt đầu từ vị trí thứ N, đảo ngược rồi nối vào cuối. Với hạt giống abcde, vị trí 60 (tính từ 1) tương ứng chỉ số 59, đọc 8 chữ cái được dceacbed.",
+			},
+			{
+				Code: `def letter_at(seed, position):
+    while position >= len(seed):
+        step = 1
+        while len(seed) + step * (step + 1) // 2 <= position:
+            step += 1
+        before = len(seed) + (step - 1) * step // 2
+        position = before + 2 * step - 2 - position
+    return seed[position]
+
+print(letter_at("abcde", 100000000000059))
+# e`,
+				Explanation: "Phần Hai đẩy vị trí bắt đầu lên 100000000000000 nên không thể tạo cả chuỗi. Hàm lần ngược: tìm bước nhỏ nhất đã chứa vị trí, rồi đổi sang vị trí đối xứng trong chuỗi trước bước đó; lặp lại đến khi rơi vào hạt giống nên chỉ cần vài bước.",
 			},
 		}
 	default:

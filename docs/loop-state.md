@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Race CLI with per-day Part One to Part Two state (done)
-- Commit: c405e5a (race CLI)
+- Last task: Day 8 passwords from the seed and large-offset window (done)
+- Commit: pending (Day 8 solver)
 
 ## Goal
 
@@ -147,6 +147,12 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   prints `done`; later runs for the same day skip Part One and submit Part Two.
   Errors stay generic, so cookies, response bodies and filesystem paths never
   reach the terminal.
+- Added `aoc solve 8`: reads the seed, password start and password length,
+  extends the seed by copying N letters reversed from position N on each step,
+  and prints the requested window. Part Two adds 100000000000000 to the start,
+  so the solver finds the smallest step containing each position and walks the
+  mirror mapping backwards instead of building the enormous string. Day 8 now
+  works with `input --solve`, `submit`, `race` and the explain page.
 
 ## Standing knowledge
 
@@ -231,6 +237,11 @@ Constraints: <limits, or none>
   modulo a large prime. A target is only reported when its value is a pivot
   that does not depend on any free variable. Part One asks for SHOVEL and Part
   Two for the location named X.
+- The day 8 solver reads the seed, password start and length, then reads each
+  requested letter by finding the smallest extension step whose string contains
+  that position and mapping it back to the mirrored source index in the earlier
+  string. Part One uses the given start; Part Two adds 100000000000000, so the
+  solver never materializes the enormous string.
 - The daily timer starts at day 8, treats each day as available from its
   midnight Eastern unlock, advances one day at a time from the owner-only state
   file, and never retries a failed day on the same local date. `--wait` checks
@@ -245,7 +256,7 @@ Constraints: <limits, or none>
   picking the smaller ID when two IDs appear the same number of times. It uses
   Apple system UI and monospace font stacks with full Vietnamese diacritics
   support, plus readable Python code snippets with plain Vietnamese
-  explanations for days 1-7 and a clear fallback for later days. The index
+  explanations for days 1-8 and a clear fallback for later days. The index
   scans that directory on each request, lists all 25 days, and turns only
   generated days into links. The page stays read-only: no dispatch, no cookie
   or path in the page or errors. Creating a new explained day page includes
@@ -278,7 +289,8 @@ Constraints: <limits, or none>
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
   day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
-  One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
+  One/Two, day 7 Parts One/Two or day 8 Parts One/Two -> main.go (`input` and
+  `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Fast-track the next part per day, with `done` after Part One and owner-only state -> main.go (`race` command)
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)

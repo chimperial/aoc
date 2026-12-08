@@ -313,10 +313,10 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 			t.Fatalf("explain page still contains %q", unwanted)
 		}
 	}
-	unknown := buildExplainPage(8)
+	unknown := buildExplainPage(9)
 	for _, want := range []string{
-		"Đề bài Ngày 8", "Bài toán cần giải",
-		"Bộ giải CLI cho Ngày 8 chưa được bổ sung",
+		"Đề bài Ngày 9", "Bài toán cần giải",
+		"Bộ giải CLI cho Ngày 9 chưa được bổ sung",
 		"chưa có ví dụ mã cụ thể",
 	} {
 		if !strings.Contains(unknown, want) {
@@ -390,7 +390,15 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 		t.Fatalf("day 7 example = %q, %q, want 3,5 and 2.5,4.5", day7.PartOne, day7.PartTwo)
 	}
 
-	for day := 1; day <= 7; day++ {
+	day8, err := solveDay8(day8ExampleInput)
+	if err != nil {
+		t.Fatalf("day 8 example failed: %v", err)
+	}
+	if day8.PartOne != "dceacbed" || day8.PartTwo != "edebcaac" {
+		t.Fatalf("day 8 example = %q, %q, want dceacbed and edebcaac", day8.PartOne, day8.PartTwo)
+	}
+
+	for day := 1; day <= 8; day++ {
 		examples := explainExamples(day)
 		if len(examples) == 0 {
 			t.Fatalf("day %d has a solver but no code examples", day)
@@ -424,13 +432,13 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 			t.Fatalf("day 1 equal-count explanation missing %q: %q", want, day1Plain)
 		}
 	}
-	if examples := explainExamples(8); len(examples) != 0 {
-		t.Fatalf("day 8 has no solver but returned %d code examples", len(examples))
+	if examples := explainExamples(9); len(examples) != 0 {
+		t.Fatalf("day 9 has no solver but returned %d code examples", len(examples))
 	}
-	fallback := explainNoSolverNote(8)
-	if !strings.Contains(fallback, "Ngày 8") || !strings.Contains(fallback, "chưa") ||
+	fallback := explainNoSolverNote(9)
+	if !strings.Contains(fallback, "Ngày 9") || !strings.Contains(fallback, "chưa") ||
 		strings.Contains(fallback, "Bốn phần") || strings.Contains(fallback, "phá hòa") {
-		t.Fatalf("day 8 fallback note = %q", fallback)
+		t.Fatalf("day 9 fallback note = %q", fallback)
 	}
 }
 
@@ -2193,6 +2201,79 @@ func TestDay7SummaryHeader(t *testing.T) {
 	}
 }
 
+const day8ExampleInput = `Seed: abcde
+Password start: 60
+Password length: 8`
+
+func TestSolveDay8Example(t *testing.T) {
+	solution, err := solveDay8(day8ExampleInput)
+	if err != nil {
+		t.Fatalf("day 8 solve failed: %v", err)
+	}
+	if solution.PartOne != "dceacbed" {
+		t.Fatalf("part one password = %q, want dceacbed", solution.PartOne)
+	}
+	if solution.PartTwo != "edebcaac" {
+		t.Fatalf("part two password = %q, want edebcaac", solution.PartTwo)
+	}
+}
+
+func TestDay8RandomAccessMatchesExtension(t *testing.T) {
+	seed := "abcde"
+	extended := seed
+	for step := int64(1); int64(len(extended)) < 20000; step++ {
+		copied := []byte(extended[step-1 : step-1+step])
+		for i, j := 0, len(copied)-1; i < j; i, j = i+1, j-1 {
+			copied[i], copied[j] = copied[j], copied[i]
+		}
+		extended += string(copied)
+	}
+	params := day8Params{Seed: seed, Start: 1, Length: 1}
+	for _, position := range []int64{0, 1, 4, 5, 6, 59, 1234, int64(len(extended)) - 1} {
+		letter, err := day8LetterAt(params, position)
+		if err != nil {
+			t.Fatalf("day 8 letter at %d failed: %v", position, err)
+		}
+		if letter != extended[position] {
+			t.Fatalf("day 8 letter at %d = %q, want %q", position, letter, extended[position])
+		}
+	}
+}
+
+func TestSolveDay8RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"Seed: abcde",
+		"Seed: abcde\nPassword start: 60",
+		"Seed: abcde\nPassword length: 8",
+		"Seed:\nPassword start: 60\nPassword length: 8",
+		"Seed: ab1de\nPassword start: 60\nPassword length: 8",
+		"Seed: abcde\nPassword start: 0\nPassword length: 8",
+		"Seed: abcde\nPassword start: 60\nPassword length: 0",
+		"Seed: abcde\nPassword start: abc\nPassword length: 8",
+		"Seed: abcde\nPassword start: 60\nPassword length: eight",
+	} {
+		if _, err := solveDay8(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay8SummaryHeader(t *testing.T) {
+	out := day8Summary(day8Solution{PartOne: "dceacbed", PartTwo: "edebcaac"}, false)
+	for _, want := range []string{"day 8 solution", "part one password: dceacbed", "part two password: edebcaac"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 8 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day8Summary(day8Solution{PartOne: "dceacbed", PartTwo: "edebcaac"}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 8 summary missing cache marker:\n%s", cachedOut)
+	}
+	if partial := day8Summary(day8Solution{PartOne: "dceacbed"}, false); strings.Contains(partial, "part two") {
+		t.Fatalf("day 8 summary without part two should omit it:\n%s", partial)
+	}
+}
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
@@ -2497,8 +2578,16 @@ func TestSolveDayAnswersParts(t *testing.T) {
 		t.Fatalf("day 7 answers = %v, want SHOVEL and X coordinates", day7)
 	}
 
-	if _, err := solveDayAnswers(8, "anything"); err == nil {
-		t.Fatal("day 8 has no solver and should fail")
+	day8, err := solveDayAnswers(8, day8ExampleInput)
+	if err != nil {
+		t.Fatalf("day 8 answers failed: %v", err)
+	}
+	if len(day8) != 2 || day8[0].Level != 1 || day8[0].Value != "dceacbed" || day8[1].Level != 2 || day8[1].Value != "edebcaac" {
+		t.Fatalf("day 8 answers = %v, want both passwords", day8)
+	}
+
+	if _, err := solveDayAnswers(9, "anything"); err == nil {
+		t.Fatal("day 9 has no solver and should fail")
 	}
 }
 
