@@ -3710,7 +3710,7 @@ func explainStory(day int) string {
 	case 7:
 		return "Bạn nhận được một tấm bản đồ cổ với các chỉ dẫn vị trí: tọa độ tuyệt đối, vị trí tương đối và vị trí nằm giữa hai địa điểm. Cần giải mã để tìm đúng vật phẩm."
 	case 8:
-		return "Bạn đến trạm dừng chân trước khu thu gom neutrino dưới lòng đất. Để mở cổng, bạn phải đọc đúng mật khẩu do một chương trình kéo dài chuỗi hạt giống tạo ra."
+		return "Bạn dừng chân ở một trạm nghỉ trước khu thu gom hạt neutrino dưới lòng đất. Cánh cửa phía trước chỉ mở khi bạn nhập đúng mật khẩu được tạo ra từ một chuỗi ký tự mở rộng dần."
 	default:
 		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Câu chuyện và bối cảnh của ngày này sẽ được bổ sung khi bộ giải hoàn thiện.", day, aocDayYear)
 	}
@@ -3735,7 +3735,7 @@ func explainProblem(day int) string {
 	case 7:
 		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần lập và giải các phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
 	case 8:
-		return "Đầu vào cho một chuỗi hạt giống, vị trí bắt đầu và độ dài mật khẩu. Ở mỗi bước N, chương trình lấy N chữ cái bắt đầu từ vị trí thứ N của chuỗi hiện tại, đảo ngược rồi nối vào cuối chuỗi. Phần Một đọc mật khẩu từ vị trí đã cho. Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu rồi đọc mật khẩu mới, nên không thể tạo cả chuỗi mà phải lần ngược từng bước."
+		return "Đầu vào cho bạn một chuỗi khởi đầu (hạt giống), vị trí bắt đầu đọc và độ dài mật khẩu. Qua mỗi lượt N, chương trình cắt N chữ cái tính từ vị trí thứ N của chuỗi hiện tại, đảo ngược thứ tự rồi nối vào cuối chuỗi. Ở Phần Một, bạn đọc mật khẩu bắt đầu từ vị trí đã cho. Ở Phần Hai, vị trí bắt đầu được cộng thêm 100000000000000 nên chuỗi đầy đủ quá lớn để tạo ra trực tiếp; bạn phải lần ngược từng lượt để tìm đúng ký tự."
 	default:
 		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, trang giữ các bước đọc đề và xác định hai câu hỏi của Phần Một và Phần Hai."
 	}
@@ -3789,10 +3789,10 @@ func explainApproach(day int) []string {
 		}
 	case 8:
 		return []string{
-			"Đọc hạt giống, vị trí bắt đầu và độ dài; chuỗi sau N bước dài bằng hạt giống cộng 1+2+...+N.",
-			"Với một vị trí rất lớn, tìm bước N nhỏ nhất mà chuỗi sau bước đó đã chứa vị trí cần đọc.",
-			"Nếu vị trí nằm trong phần vừa nối thêm, chữ cái cần lấy đối xứng với một vị trí trong chuỗi trước bước đó; lặp lại đến khi vị trí rơi vào hạt giống.",
-			"Phần Một đọc theo vị trí gốc; Phần Hai cộng 100000000000000 vào vị trí bắt đầu rồi đọc cùng độ dài.",
+			"Đọc chuỗi khởi đầu, vị trí bắt đầu và độ dài mật khẩu; sau N lượt, tổng độ dài chuỗi bằng độ dài ban đầu cộng thêm 1 + 2 + ... + N.",
+			"Khi cần tìm một ký tự ở vị trí xa, xác định lượt N đầu tiên mà chuỗi đã dài tới vị trí đó.",
+			"Nếu ký tự nằm ở đoạn vừa nối thêm, tìm vị trí tương ứng phía trước lượt đó (do đoạn nối đã bị đảo ngược); lặp lại cho tới khi quay về chuỗi khởi đầu.",
+			"Phần Một đọc từ vị trí ban đầu; Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu rồi đọc đủ độ dài cần lấy.",
 		}
 	default:
 		return []string{
@@ -4044,7 +4044,7 @@ print(X[0] / 2, X[1] / 2)
 text = extend("abcde", 67)
 password = text[59:59 + 8]
 # password = "dceacbed"`,
-				Explanation: "Đoạn mã mở rộng chuỗi từng bước: bước N lấy N chữ cái bắt đầu từ vị trí thứ N, đảo ngược rồi nối vào cuối. Với hạt giống abcde, vị trí 60 (tính từ 1) tương ứng chỉ số 59, đọc 8 chữ cái được dceacbed.",
+				Explanation: "Hàm này nối thêm từng đoạn sau mỗi lượt: ở lượt N, lấy N chữ cái bắt đầu từ vị trí N, đảo ngược rồi gắn vào cuối. Với chuỗi khởi đầu \"abcde\", vị trí thứ 60 (đếm từ 1) ứng với chỉ số 59, lấy tiếp 8 ký tự sẽ ra \"dceacbed\".",
 			},
 			{
 				Code: `def letter_at(seed, position):
@@ -4058,7 +4058,7 @@ password = text[59:59 + 8]
 
 print(letter_at("abcde", 100000000000059))
 # e`,
-				Explanation: "Phần Hai đẩy vị trí bắt đầu lên 100000000000000 nên không thể tạo cả chuỗi. Hàm lần ngược: tìm bước nhỏ nhất đã chứa vị trí, rồi đổi sang vị trí đối xứng trong chuỗi trước bước đó; lặp lại đến khi rơi vào hạt giống nên chỉ cần vài bước.",
+				Explanation: "Vì Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu nên không thể dựng toàn bộ chuỗi. Hàm lần ngược tìm lượt đầu tiên phủ tới vị trí cần lấy, ánh xạ ngược về đoạn trước đó, và lặp lại đến khi rơi vào chuỗi khởi đầu nên chỉ mất ít bước.",
 			},
 		}
 	default:

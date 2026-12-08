@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -439,6 +440,140 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 	if !strings.Contains(fallback, "Ngày 9") || !strings.Contains(fallback, "chưa") ||
 		strings.Contains(fallback, "Bốn phần") || strings.Contains(fallback, "phá hòa") {
 		t.Fatalf("day 9 fallback note = %q", fallback)
+	}
+}
+
+const testDay8HTML = `<!DOCTYPE html>
+<html>
+<head>
+<title>Day 8 - Advent of Code 2026</title>
+<script>alert("day8-secret-script")</script>
+</head>
+<body>
+<main>
+<article class="day-desc">
+<h2>--- Day 8: Neutrino Harvester ---</h2>
+<p>Raw puzzle marker day8-raw-puzzle-text: start from the seed and extend it.</p>
+</article>
+<article class="day-desc">
+<h2>--- Part Two ---</h2>
+<p>Raw part two marker day8-raw-part-two.</p>
+</article>
+</main>
+</body>
+</html>`
+
+func TestExplainDay8ExactVietnameseCopy(t *testing.T) {
+	story := `Bạn dừng chân ở một trạm nghỉ trước khu thu gom hạt neutrino dưới lòng đất. Cánh cửa phía trước chỉ mở khi bạn nhập đúng mật khẩu được tạo ra từ một chuỗi ký tự mở rộng dần.`
+	problem := `Đầu vào cho bạn một chuỗi khởi đầu (hạt giống), vị trí bắt đầu đọc và độ dài mật khẩu. Qua mỗi lượt N, chương trình cắt N chữ cái tính từ vị trí thứ N của chuỗi hiện tại, đảo ngược thứ tự rồi nối vào cuối chuỗi. Ở Phần Một, bạn đọc mật khẩu bắt đầu từ vị trí đã cho. Ở Phần Hai, vị trí bắt đầu được cộng thêm 100000000000000 nên chuỗi đầy đủ quá lớn để tạo ra trực tiếp; bạn phải lần ngược từng lượt để tìm đúng ký tự.`
+	approach := []string{
+		"Đọc chuỗi khởi đầu, vị trí bắt đầu và độ dài mật khẩu; sau N lượt, tổng độ dài chuỗi bằng độ dài ban đầu cộng thêm 1 + 2 + ... + N.",
+		"Khi cần tìm một ký tự ở vị trí xa, xác định lượt N đầu tiên mà chuỗi đã dài tới vị trí đó.",
+		"Nếu ký tự nằm ở đoạn vừa nối thêm, tìm vị trí tương ứng phía trước lượt đó (do đoạn nối đã bị đảo ngược); lặp lại cho tới khi quay về chuỗi khởi đầu.",
+		"Phần Một đọc từ vị trí ban đầu; Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu rồi đọc đủ độ dài cần lấy.",
+	}
+	explanations := []string{
+		`Hàm này nối thêm từng đoạn sau mỗi lượt: ở lượt N, lấy N chữ cái bắt đầu từ vị trí N, đảo ngược rồi gắn vào cuối. Với chuỗi khởi đầu "abcde", vị trí thứ 60 (đếm từ 1) ứng với chỉ số 59, lấy tiếp 8 ký tự sẽ ra "dceacbed".`,
+		`Vì Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu nên không thể dựng toàn bộ chuỗi. Hàm lần ngược tìm lượt đầu tiên phủ tới vị trí cần lấy, ánh xạ ngược về đoạn trước đó, và lặp lại đến khi rơi vào chuỗi khởi đầu nên chỉ mất ít bước.`,
+	}
+
+	if got := explainStory(8); got != story {
+		t.Fatalf("day 8 story = %q", got)
+	}
+	if got := explainProblem(8); got != problem {
+		t.Fatalf("day 8 problem = %q", got)
+	}
+	gotApproach := explainApproach(8)
+	if len(gotApproach) != len(approach) {
+		t.Fatalf("day 8 approach has %d steps, want %d", len(gotApproach), len(approach))
+	}
+	for i := range approach {
+		if gotApproach[i] != approach[i] {
+			t.Fatalf("day 8 approach step %d = %q", i+1, gotApproach[i])
+		}
+	}
+
+	examples := explainExamples(8)
+	if len(examples) != 2 {
+		t.Fatalf("day 8 has %d code examples, want 2", len(examples))
+	}
+	for i, wantCode := range []string{"def extend(seed, need):", "def letter_at(seed, position):"} {
+		if !strings.Contains(examples[i].Code, wantCode) {
+			t.Fatalf("day 8 example %d is missing %q: %q", i+1, wantCode, examples[i].Code)
+		}
+		if examples[i].Explanation != explanations[i] {
+			t.Fatalf("day 8 example %d explanation = %q", i+1, examples[i].Explanation)
+		}
+	}
+
+	sections := []string{"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải", "Ví dụ cụ thể"}
+	page := buildExplainPage(8)
+	last := -1
+	for _, want := range sections {
+		index := strings.Index(page, want)
+		if index < 0 {
+			t.Fatalf("day 8 page missing section %q", want)
+		}
+		if index <= last {
+			t.Fatalf("day 8 page section %q is out of order", want)
+		}
+		last = index
+	}
+	wantCopy := append([]string{story, problem}, approach...)
+	wantCopy = append(wantCopy, explanations...)
+	for _, want := range wantCopy {
+		if !strings.Contains(page, html.EscapeString(want)) {
+			t.Fatalf("day 8 page missing exact copy %q", want)
+		}
+	}
+	for _, unwanted := range []string{"Bốn phần", "Đề bài gốc", "Neutrino Harvester", "day8-raw-puzzle-text", "day8-raw-part-two"} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("day 8 page still contains %q", unwanted)
+		}
+	}
+
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	cachePath := filepath.Join(t.TempDir(), "day8.html")
+	if err := writeDayCache(cachePath, now, testDay8HTML); err != nil {
+		t.Fatal("could not seed day 8 cache")
+	}
+	outDir := t.TempDir()
+	cookie := "day8-session-secret"
+	if err := generateExplainPage(context.Background(), explainOptions{
+		Cookie:    cookie,
+		CachePath: cachePath,
+		OutputDir: outDir,
+		Now:       now.Add(time.Minute),
+		Day:       8,
+	}); err != nil {
+		t.Fatalf("day 8 generate failed: %v", err)
+	}
+	pagePath := explainPagePath(outDir, 8)
+	data, err := os.ReadFile(pagePath)
+	if err != nil {
+		t.Fatal("generated day 8 page is missing")
+	}
+	body := string(data)
+	for _, want := range append([]string{sections[0], sections[1], sections[2], sections[3]}, wantCopy...) {
+		if !strings.Contains(body, html.EscapeString(want)) {
+			t.Fatalf("generated day 8 page missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		cookie, cachePath, outDir,
+		"Neutrino Harvester", "day8-raw-puzzle-text", "day8-raw-part-two",
+		"day8-secret-script", "Bốn phần", "Đề bài gốc",
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("generated day 8 page leaked or embedded %q", unwanted)
+		}
+	}
+	info, err := os.Stat(pagePath)
+	if err != nil {
+		t.Fatal("generated day 8 page is missing")
+	}
+	if perm := info.Mode().Perm(); perm != 0600 {
+		t.Fatalf("generated day 8 page mode = %04o, want 0600", perm)
 	}
 }
 
