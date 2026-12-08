@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Four-part Vietnamese explain pages (done)
-- Commit: pending (recorded after commit)
+- Commit: 2f2acfb (four-part explain)
 
 ## Goal
 
