@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Socket group and mode helper (done)
-- Commit: pending (socket permissions)
+- Commit: cc9c4b2 (socket permissions)
 
 ## Goal
 
