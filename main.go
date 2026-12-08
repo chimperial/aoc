@@ -3386,61 +3386,200 @@ func explainApproach(day int) []string {
 	}
 }
 
-// explainExamples returns concrete, solver-grounded examples in Vietnamese.
-// Known days use small made-up inputs and state the result the CLI produces;
-// later days explain that no solver example exists yet.
-func explainExamples(day int) []string {
+// explainExample pairs a short Go snippet with a Vietnamese explanation of how
+// the snippet works and what result it produces.
+type explainExample struct {
+	Code        string
+	Explanation string
+}
+
+// explainExamples returns concrete, solver-grounded code examples in
+// Vietnamese. Known days show a short Go snippet and explain it; days without
+// a solver return no examples so the page can show a clear fallback note.
+func explainExamples(day int) []explainExample {
 	switch day {
 	case 1:
-		return []string{
-			"Với dãy 1 1 1 2 2 3 4 4 5: ID 1 xuất hiện 3 lần, ID 2 và 4 xuất hiện 2 lần, ID 3 và 5 xuất hiện 1 lần.",
-			"Phần Một chọn 1, 2, 4 (2 và 4 hòa số lần nên ID nhỏ hơn đứng trước): 1 × 2 × 4 = 8.",
-			"Phần Hai chọn 3, 5, 2 (3 và 5 chỉ xuất hiện 1 lần, sau đó ID 2 nhỏ hơn 4): 3 × 5 × 2 = 30.",
-			"Token như abc hoặc số âm bị bỏ qua; nếu một trong ba ID được chọn là 0 thì tích bằng 0.",
+		return []explainExample{
+			{
+				Code: `counts := map[int64]int{}
+for _, token := range strings.Fields("1 1 1 2 2 3 4 4 5") {
+    if id, err := strconv.ParseInt(token, 10, 64); err == nil && id >= 0 {
+        counts[id]++
+    }
+}
+// counts = {1:3, 2:2, 3:1, 4:2, 5:1}`,
+				Explanation: "Đoạn mã tách từng token, bỏ qua token không phải số nguyên không âm rồi đếm số lần xuất hiện. Với dãy trên, ID 1 xuất hiện 3 lần; ID 2 và 4 xuất hiện 2 lần; ID 3 và 5 xuất hiện 1 lần.",
+			},
+			{
+				Code: `sort.Slice(ranked, func(i, j int) bool {
+    if ranked[i].Count != ranked[j].Count {
+        return ranked[i].Count > ranked[j].Count
+    }
+    return ranked[i].ID < ranked[j].ID
+})
+// Phần Một: 1, 2, 4 => 1 * 2 * 4 = 8
+// Phần Hai: 3, 5, 2 => 3 * 5 * 2 = 30`,
+				Explanation: "Sắp xếp giảm dần theo số lần xuất hiện và dùng ID nhỏ hơn để phá hòa. Phần Một lấy ba ID đầu nên được 1, 2, 4 với 1 × 2 × 4 = 8; Phần Hai sắp xếp ngược lại nên được 3, 5, 2 với 3 × 5 × 2 = 30.",
+			},
 		}
 	case 2:
-		return []string{
-			"Sáu màu được đánh số 0..5 theo thứ tự r, o, y, g, b, v; mỗi bước là hiệu vị trí, cộng 6 khi hiệu không dương.",
-			"Chuỗi gr: Phần Một đi g (3 bước) rồi r (3 bước) = 6; Phần Hai chọn r trước (6 bước, một vòng đầy) rồi g (3 bước) = 9.",
-			"Chuỗi rr là hai vòng đầy, mỗi vòng 6 bước, nên tổng là 12.",
+		return []explainExample{
+			{
+				Code: `position := 0 // bắt đầu ở r (0)
+for _, color := range "gr" {
+    target := strings.IndexRune("roygbv", color)
+    step := target - position
+    if step <= 0 {
+        step += 6 // cùng màu hoặc vòng lại là một vòng đầy
+    }
+    partOne += step
+    position = target
+}
+// gr: g = 3 bước, r = 3 bước => 6`,
+				Explanation: "Mỗi ký tự được đổi thành chỉ số 0..5 theo thứ tự r, o, y, g, b, v. Với chuỗi gr, từ r (0) đến g (3) là 3 bước, rồi từ g (3) về r (0) là 3 bước nữa nên Phần Một được 6.",
+			},
+			{
+				Code: `// Phần Hai: mỗi lượt chọn màu còn lại đi xa nhất
+// r trước: 0 -> 0 là một vòng đầy = 6 bước
+// g sau:  0 -> 3 = 3 bước
+// tổng = 6 + 3 = 9`,
+				Explanation: "Phần Hai không giữ thứ tự ban đầu mà tham lam chọn bước đi xa nhất từ vị trí hiện tại. Từ r, chọn r cho một vòng đầy 6 bước; sau đó chọn g được 3 bước nữa, nên kết quả là 9.",
+			},
 		}
 	case 3:
-		return []string{
-			"Lưới 3×3 với các hàng #.#, ... và #.# có một hình vuông cạnh 2 mà bốn góc đều là cây.",
-			"Phần Một duyệt theo hàng và cột nên đếm được 1 hình vuông.",
-			"Phần Hai coi hai đường chéo của hình vuông đó là hai cặp cây, đếm được 2 rồi chia đôi còn 1.",
+		return []explainExample{
+			{
+				Code: `for top := 0; top < rows; top++ {
+    for size := 1; top+size < rows; size++ {
+        bottom := top + size
+        for left := 0; left+size < cols; left++ {
+            if grid[top][left] == '#' && grid[top][left+size] == '#' &&
+                grid[bottom][left] == '#' && grid[bottom][left+size] == '#' {
+                partOne++
+            }
+        }
+    }
+}
+// Lưới #.# / ... / #.# => partOne = 1`,
+				Explanation: "Hai vòng lặp chọn cạnh trên và kích thước hình vuông, vòng trong kiểm tra bốn góc có phải cây không. Với lưới 3×3 gồm các hàng #.#, ... và #.#, hình vuông cạnh 2 có đủ bốn góc là cây nên Phần Một đếm được 1.",
+			},
+			{
+				Code: `// Phần Hai coi mỗi cặp cây là một đường chéo.
+// Hai góc còn lại suy ra từ trung điểm và nửa vòng quay.
+// Mỗi hình vuông có hai đường chéo nên chia đôi kết quả.
+// Ví dụ #.# / ... / #.# => partTwo = 1`,
+				Explanation: "Phần Hai coi hai cây bất kỳ là một đường chéo, suy ra hai góc còn lại rồi kiểm tra chúng. Mỗi hình vuông bị đếm hai lần theo hai đường chéo, nên kết quả cuối cùng được chia đôi; ví dụ này cũng cho 1.",
+			},
 		}
 	case 4:
-		return []string{
-			"Barcode rrrr có chu kỳ 1 vì mọi vị trí đều là r.",
-			"Barcode ryry có chu kỳ 2: vị trí 0 và 2 là r, vị trí 1 và 3 là y.",
-			"Barcode r?g cần chu kỳ 3 vì chu kỳ 1 và 2 buộc r với g vào cùng một ô; dấu ? nhận màu nào cũng được.",
-			"Với hai dòng ryry và rrrr, Phần Một được 2 + 1 = 3; Phần Hai ghép thành ryryrrrr trước và được chu kỳ 7.",
+		return []explainExample{
+			{
+				Code: `for period := 1; period <= len(barcode); period++ {
+    seen := map[int]byte{}
+    ok := true
+    for i := 0; i < len(barcode); i++ {
+        if barcode[i] == '?' {
+            continue
+        }
+        if color, found := seen[i%period]; found && color != barcode[i] {
+            ok = false
+            break
+        }
+        seen[i%period] = barcode[i]
+    }
+    if ok {
+        return period
+    }
+}
+// ryry => 2, rrrr => 1, r?g => 3`,
+				Explanation: "Với mỗi chu kỳ ứng viên, đoạn mã gom các vị trí cùng số dư theo chu kỳ và yêu cầu chúng cùng màu. ryry cần chu kỳ 2, rrrr cần chu kỳ 1, còn r?g cần chu kỳ 3 vì chu kỳ 1 và 2 buộc r với g vào cùng một ô.",
+			},
+			{
+				Code: `// Phần Một: cộng chu kỳ nhỏ nhất của từng dòng
+// ryry = 2, rrrr = 1 => 2 + 1 = 3
+// Phần Hai: bỏ xuống dòng, ghép thành "ryryrrrr"
+// chu kỳ nhỏ nhất của barcode ghép = 7`,
+				Explanation: "Phần Một tính riêng cho từng dòng rồi cộng lại nên được 2 + 1 = 3. Phần Hai bỏ hết ký tự xuống dòng, ghép hai dòng thành một barcode duy nhất rồi lặp lại phép tính, cho chu kỳ 7.",
+			},
 		}
 	case 5:
-		return []string{
-			"Chỉ có nút [1]: từ 0 lần lượt được 1, rồi 11, rồi 111; Phần Một cộng 1 + 11 + 111 = 123.",
-			"Phần Hai đi tiếp được 1111; lần bấm sau cho 11111 vượt quá 9999 nên dừng, tổng là 1 + 11 + 111 + 1111 = 1234.",
-			"Mỗi giá trị chỉ được cộng một lần, nên một nút không đổi giá trị không làm tổng tăng thêm.",
+		return []explainExample{
+			{
+				Code: `reachable := map[int]bool{0: true}
+current := []int{0}
+for press := 1; press <= 3; press++ {
+    next := []int{}
+    for _, value := range current {
+        for _, button := range buttons {
+            if result, ok := button.apply(value); ok && !reachable[result] {
+                reachable[result] = true
+                next = append(next, result)
+            }
+        }
+    }
+    current = next
+}
+// [1] => 1 + 11 + 111 = 123`,
+				Explanation: "Bắt đầu từ 0, mỗi lớp mở rộng áp dụng mọi nút hợp lệ và chỉ giữ giá trị chưa từng gặp. Với nút [1], sau ba lần bấm ta được 1, 11 và 111 nên Phần Một cộng được 123.",
+			},
+			{
+				Code: `// Phần Hai chạy tiếp đến khi không còn giá trị mới
+// trong giới hạn bốn chữ số (<= 9999).
+// [1]: 1111 được cộng; 11111 vượt giới hạn nên dừng.
+// tổng = 1 + 11 + 111 + 1111 = 1234`,
+				Explanation: "Phần Hai tiếp tục mở rộng cho đến khi đạt điểm cố định, coi lần bấm vượt quá 9999 là không đổi giá trị. Với nút [1], giá trị 1111 vẫn hợp lệ còn 11111 bị loại, nên tổng là 1234.",
+			},
 		}
 	case 6:
-		return []string{
-			"Lưới 3×3 với ID 1..9 xếp theo hàng có đèn chính giữa là 5.",
-			"Mỗi đèn góc có đúng hai dây; khoảng cách tới hai góc kề nhau cho biết hàng và cột của mọi đèn.",
-			"Phần Hai thử tám phép đối xứng của hình vuông; phép khớp ba đèn mốc xác định phép tịnh tiến rồi đọc tọa độ đèn 2026.",
+		return []explainExample{
+			{
+				Code: `middle := grid.At[day6Point{
+    X: (grid.N - 1) / 2,
+    Y: (grid.N - 1) / 2,
+}]
+// Lưới 3×3 xếp ID 1..9 theo hàng => middle = 5`,
+				Explanation: "Lưới vuông có cạnh lẻ nên có đúng một đèn ở giữa. Với lưới 3×3 xếp ID 1..9 theo hàng, ô giữa nằm ở tọa độ (1,1) và mang ID 5, đó là kết quả Phần Một.",
+			},
+			{
+				Code: `coordinates, err := day6OrientedCoordinates(
+    grid.ByID,
+    targets, // đèn 1, 2, 3 tại (47,30), (29,59), (56,35)
+    2026,
+)
+// thử 8 phép đối xứng + phép tịnh tiến khớp 3 đèn mốc
+// rồi đọc tọa độ đèn 2026`,
+				Explanation: "Phần Hai thử tám phép đối xứng của hình vuông cùng phép tịnh tiến xác định bởi ba đèn mốc. Phép khớp cả ba đèn cho biết hướng của lưới, sau đó đoạn mã đọc tọa độ của đèn 2026.",
+			},
 		}
 	case 7:
-		return []string{
-			"Với A is at 2,4; SHOVEL is 1,1 from A; X is between A and SHOVEL: A = (2,4) và SHOVEL = (3,5).",
-			"X is between A and SHOVEL là trung điểm, nên X = (2.5,4.5).",
-			"Tọa độ được nhân đôi trong lúc giải để giữ chính xác nửa đơn vị; chỉ báo kết quả khi vị trí không phụ thuộc biến tự do.",
+		return []explainExample{
+			{
+				Code: `rules := []string{
+    "A is at 2,4",
+    "SHOVEL is 1,1 from A",
+    "X is between A and SHOVEL",
+}
+positions := resolveDay7(parseRules(rules))
+// A = (2,4), SHOVEL = (3,5), X = (2.5,4.5)`,
+				Explanation: "Mỗi dòng được đọc thành một phương trình vị trí. A ở (2,4); SHOVEL lệch (1,1) từ A nên ở (3,5); X nằm giữa A và SHOVEL nên là trung điểm (2.5,4.5).",
+			},
+			{
+				Code: `// Tọa độ được nhân đôi trong lúc giải:
+// A = (4,8), SHOVEL = (6,10), X = (5,9)
+// Nhờ vậy nửa đơn vị vẫn là số nguyên.
+// Khi in kết quả mới chia lại cho 2.`,
+				Explanation: "Bộ giải lưu tọa độ nhân đôi để biểu diễn chính xác offset và nửa khoảng cách mà không dùng số thực. Sau khi giải hệ phương trình, kết quả được chia lại cho 2 khi in, nên X hiện ra là 2.5,4.5.",
+			},
 		}
 	default:
-		return []string{
-			fmt.Sprintf("Bộ giải CLI cho Ngày %d chưa được bổ sung, nên chưa có ví dụ số cụ thể từ chương trình.", day),
-			"Ví dụ mẫu sẽ được thêm cùng bộ giải của ngày này.",
-		}
+		return nil
 	}
+}
+
+// explainNoSolverNote is the clear Vietnamese fallback shown in the concrete
+// examples section for days that do not have a CLI solver yet.
+func explainNoSolverNote(day int) string {
+	return fmt.Sprintf("Bộ giải CLI cho Ngày %d chưa được bổ sung, nên chưa có ví dụ mã cụ thể. Ví dụ sẽ xuất hiện khi bộ giải của ngày này hoàn thiện.", day)
 }
 
 const explainPageCSS = `:root{color-scheme:dark}
@@ -3461,13 +3600,20 @@ section{margin-top:26px;padding-top:22px;border-top:1px solid #232d39}
 h2{margin:0 0 12px;font-size:17px;color:#8bd5a0}
 ol,ul{margin:0;padding-left:24px}
 li{margin:8px 0}
+.example{margin:0 0 22px}
+.example pre{margin:0 0 10px;padding:14px 16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-size:13px;line-height:1.55;overflow-x:auto}
+.example p{margin:0;color:#9aa7b6}
+.note{margin:0;padding:12px 14px;border:1px dashed #3a4654;border-radius:8px;color:#9aa7b6}
+.puzzle{white-space:pre-wrap;word-break:break-word;color:#b8c4d2}
 .back{margin:28px 0 0}
 a{color:#79b8ff;text-decoration:none}
 a:hover{text-decoration:underline}
 @media(max-width:560px){.screen{padding:20px 18px 26px}body{padding:16px 8px}}`
 
-// buildExplainPage returns a self-contained Vietnamese page.
-func buildExplainPage(day int) string {
+// buildExplainPage returns a self-contained Vietnamese page. The four narrative
+// sections come first; concrete examples pair a Go snippet with an explanation.
+// The original puzzle text follows, escaped so it is displayed as plain text.
+func buildExplainPage(day int, puzzle string) string {
 	title := fmt.Sprintf("Ngày %d — Advent of Code %d", day, aocDayYear)
 	var out strings.Builder
 	out.WriteString("<!doctype html>\n<html lang=\"vi\">\n<head>\n")
@@ -3482,7 +3628,6 @@ func buildExplainPage(day int) string {
 	out.WriteString("<div class=\"screen\">\n")
 	fmt.Fprintf(&out, "<p class=\"prompt\"><b>~ %%</b> aoc explain %d</p>\n", day)
 	fmt.Fprintf(&out, "<h1>Ngày %d<span>Advent of Code %d</span></h1>\n", day, aocDayYear)
-	out.WriteString("<p class=\"tag\">Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.</p>\n")
 	out.WriteString("<section>\n<h2>Tóm tắt câu chuyện</h2>\n")
 	fmt.Fprintf(&out, "<p>%s</p>\n</section>\n", html.EscapeString(explainStory(day)))
 	out.WriteString("<section>\n<h2>Bài toán cần giải</h2>\n")
@@ -3492,11 +3637,22 @@ func buildExplainPage(day int) string {
 		fmt.Fprintf(&out, "<li>%s</li>\n", html.EscapeString(step))
 	}
 	out.WriteString("</ol>\n</section>\n")
-	out.WriteString("<section>\n<h2>Ví dụ cụ thể</h2>\n<ul>\n")
-	for _, example := range explainExamples(day) {
-		fmt.Fprintf(&out, "<li>%s</li>\n", html.EscapeString(example))
+	out.WriteString("<section>\n<h2>Ví dụ cụ thể</h2>\n")
+	examples := explainExamples(day)
+	if len(examples) == 0 {
+		fmt.Fprintf(&out, "<p class=\"note\">%s</p>\n", html.EscapeString(explainNoSolverNote(day)))
 	}
-	out.WriteString("</ul>\n</section>\n")
+	for _, example := range examples {
+		out.WriteString("<figure class=\"example\">\n")
+		fmt.Fprintf(&out, "<pre><code class=\"language-go\">%s</code></pre>\n", html.EscapeString(example.Code))
+		fmt.Fprintf(&out, "<p>%s</p>\n", html.EscapeString(example.Explanation))
+		out.WriteString("</figure>\n")
+	}
+	out.WriteString("</section>\n")
+	if puzzle != "" {
+		out.WriteString("<section>\n<h2>Đề bài gốc</h2>\n")
+		fmt.Fprintf(&out, "<pre class=\"puzzle\">%s</pre>\n</section>\n", html.EscapeString(puzzle))
+	}
 	out.WriteString("<p class=\"back\"><a href=\"/\">← Danh sách ngày</a></p>\n")
 	out.WriteString("</div>\n</main>\n</body>\n</html>\n")
 	return out.String()
@@ -3532,7 +3688,7 @@ func writeExplainPage(dir string, day int, page string) error {
 // The puzzle text itself is not embedded; load errors stay generic and write
 // errors are replaced so a filesystem path is never printed.
 func generateExplainPage(ctx context.Context, opts explainOptions) error {
-	_, _, err := loadDay(ctx, dayOptions{
+	text, _, err := loadDay(ctx, dayOptions{
 		Cookie:    opts.Cookie,
 		CachePath: opts.CachePath,
 		Refresh:   opts.Refresh,
@@ -3545,7 +3701,7 @@ func generateExplainPage(ctx context.Context, opts explainOptions) error {
 	if err != nil {
 		return err
 	}
-	page := buildExplainPage(opts.Day)
+	page := buildExplainPage(opts.Day, text)
 	if err := writeExplainPage(opts.OutputDir, opts.Day, page); err != nil {
 		return errors.New("could not write the explain page")
 	}

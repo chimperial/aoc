@@ -31,8 +31,8 @@ Run aoc as a standalone Go HTTP app.
 ## Active
 
 - Status: idle
-- Last task: Remove original English explain section (done)
-- Commit: b46c711 (remove English section)
+- Last task: Explain code examples and escaped puzzle text (done)
+- Commit: pending (recorded after commit)
 
 ## Goal
 
@@ -138,6 +138,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   problem statement, solution approach, and concrete examples grounded in the
   Day 1-7 solvers, with a clear fallback for days without a solver. The page no
   longer embeds the original English puzzle text.
+- Changed the explain concrete examples to Go code snippets paired with
+  Vietnamese explanations of how each snippet works, removed the "Bốn phần..."
+  intro line, and placed the escaped original puzzle text after the four
+  sections. Days without a solver show a clear Vietnamese fallback note.
+  Updated the index UI, tests, docs and hub generator to match.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
@@ -234,8 +239,9 @@ Constraints: <limits, or none>
 - The explain command validates days 1-25, loads the puzzle through the same
   one-hour cache or fetch path, and writes a self-contained Vietnamese page
   under an owner-only generated directory. The page presents four sections
-  (story, problem, approach, concrete examples), omits the original English
-  puzzle text, and uses solver-grounded examples for days 1-7 with a clear
+  (story, problem, approach, concrete code examples) with no introductory
+  "Bốn phần..." line, follows them with the escaped original puzzle text, and
+  uses Go code snippets with Vietnamese explanations for days 1-7 plus a clear
   fallback for later days. The index scans that directory on each request,
   lists all 25 days, and turns only generated days into links. The page stays
   read-only: no dispatch, no cookie or path in the page or errors. Creating a
@@ -252,7 +258,7 @@ Constraints: <limits, or none>
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily, explain (four-part Vietnamese pages) and wizard CLIs
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily, explain (four-part Vietnamese pages with code examples and escaped original puzzle text) and wizard CLIs
 - main_test.go - handler, schema, leaderboard, day, input, solver, submit, daily, explain and wizard tests
 - static/index.html - macOS terminal index listing days with conditional links
 - docs/loop-state.md - goal, direction, memory and standing knowledge
@@ -271,7 +277,7 @@ Constraints: <limits, or none>
   One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)
-- Generate a four-part Vietnamese story, problem, approach and example page at /day/<n>, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
+- Generate a four-part Vietnamese story, problem, approach and code-example page at /day/<n>, with the escaped original puzzle text after the sections, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
 - Save the session cookie -> main.go (`wizard` command)
 - Set the socket group and mode after restart -> install/socket_perms.sh
 - Deploy when systemd owns the app -> install/deploy_service.sh

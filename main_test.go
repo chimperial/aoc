@@ -251,7 +251,8 @@ func TestExplainDayArgValidation(t *testing.T) {
 }
 
 func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
-	page := buildExplainPage(1)
+	samplePuzzle := "<script>alert('x')</script> & 1abc2"
+	page := buildExplainPage(1, samplePuzzle)
 	sections := []string{
 		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải",
 		"Ví dụ cụ thể",
@@ -271,23 +272,46 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 		`lang="vi"`, "Ngày 1", "Advent of Code 2026", "aoc explain 1",
 		"SFMono-Regular", "#11161d", "#8bd5a0",
 		"1 × 2 × 4 = 8", "3 × 5 × 2 = 30",
+		`<pre><code class="language-go">`, "counts := map[int64]int{}",
+		"Đoạn mã tách từng token", "Đề bài gốc",
+		"&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; 1abc2",
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("explain page missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"Nội dung gốc", "<pre>"} {
+	puzzleIndex := strings.Index(page, "Đề bài gốc")
+	if puzzleIndex <= last {
+		t.Fatal("original puzzle text is not after the four core sections")
+	}
+	for _, unwanted := range []string{
+		"Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.",
+		"<script>", "Nội dung gốc",
+	} {
 		if strings.Contains(page, unwanted) {
 			t.Fatalf("explain page still contains %q", unwanted)
 		}
 	}
-	unknown := buildExplainPage(8)
+	unknown := buildExplainPage(8, "Puzzle for day eight")
 	for _, want := range []string{
 		"Đề bài Ngày 8", "Bài toán cần giải",
 		"Bộ giải CLI cho Ngày 8 chưa được bổ sung",
+		"chưa có ví dụ mã cụ thể", "Puzzle for day eight",
 	} {
 		if !strings.Contains(unknown, want) {
 			t.Fatalf("generic explain page missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"Bốn phần", `<pre><code class="language-go">`,
+	} {
+		if strings.Contains(unknown, unwanted) {
+			t.Fatalf("generic explain page still contains %q", unwanted)
+		}
+	}
+	for day := 1; day <= 25; day++ {
+		if strings.Contains(buildExplainPage(day, ""), "Bốn phần") {
+			t.Fatalf("day %d page still contains the introductory phrasing", day)
 		}
 	}
 }
@@ -340,14 +364,37 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 	if day7.PartOne != "3,5" || day7.PartTwo != "2.5,4.5" {
 		t.Fatalf("day 7 example = %q, %q, want 3,5 and 2.5,4.5", day7.PartOne, day7.PartTwo)
 	}
+
+	for day := 1; day <= 7; day++ {
+		examples := explainExamples(day)
+		if len(examples) == 0 {
+			t.Fatalf("day %d has a solver but no code examples", day)
+		}
+		for _, example := range examples {
+			if strings.TrimSpace(example.Code) == "" {
+				t.Fatalf("day %d example has no code snippet", day)
+			}
+			if strings.TrimSpace(example.Explanation) == "" {
+				t.Fatalf("day %d example has no Vietnamese explanation", day)
+			}
+		}
+	}
+	if examples := explainExamples(8); len(examples) != 0 {
+		t.Fatalf("day 8 has no solver but returned %d code examples", len(examples))
+	}
+	fallback := explainNoSolverNote(8)
+	if !strings.Contains(fallback, "Ngày 8") || !strings.Contains(fallback, "chưa") ||
+		strings.Contains(fallback, "Bốn phần") {
+		t.Fatalf("day 8 fallback note = %q", fallback)
+	}
 }
 
 func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeExplainPage(dir, 3, buildExplainPage(3)); err != nil {
+	if err := writeExplainPage(dir, 3, buildExplainPage(3, "")); err != nil {
 		t.Fatal("could not write explain page")
 	}
-	if err := writeExplainPage(dir, 20, buildExplainPage(20)); err != nil {
+	if err := writeExplainPage(dir, 20, buildExplainPage(20, "")); err != nil {
 		t.Fatal("could not write explain page")
 	}
 	page := renderIndexHTML("<html><body><!-- DAYS --></body></html>", dir)
@@ -372,7 +419,7 @@ func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 
 func TestExplainDayRouteServesGeneratedPage(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeExplainPage(dir, 2, buildExplainPage(2)); err != nil {
+	if err := writeExplainPage(dir, 2, buildExplainPage(2, "Mẫu đề Ngày 2")); err != nil {
 		t.Fatal("could not write explain page")
 	}
 	handler := newHandlerAt(dir)
@@ -382,8 +429,13 @@ func TestExplainDayRouteServesGeneratedPage(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("day status = %d, want %d", rec.Code, http.StatusOK)
 	}
-	if body := rec.Body.String(); !strings.Contains(body, "Ngày 2") || !strings.Contains(body, "Hướng giải") {
+	body := rec.Body.String()
+	if !strings.Contains(body, "Ngày 2") || !strings.Contains(body, "Hướng giải") ||
+		!strings.Contains(body, "Ví dụ cụ thể") || !strings.Contains(body, "Mẫu đề Ngày 2") {
 		t.Fatalf("day page missing Vietnamese content:\n%s", body)
+	}
+	if strings.Contains(body, "Bốn phần") {
+		t.Fatalf("day page still contains introductory phrasing:\n%s", body)
 	}
 
 	for _, path := range []string{"/day/1", "/day/26", "/day/abc", "/day/2/"} {
@@ -427,12 +479,23 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 		t.Fatal("generated page is missing")
 	}
 	body := string(data)
-	if !strings.Contains(body, "Tóm tắt câu chuyện") || !strings.Contains(body, "Bài toán cần giải") ||
-		!strings.Contains(body, "Hướng giải") || !strings.Contains(body, "Ví dụ cụ thể") {
-		t.Fatalf("generated page is missing a Vietnamese section:\n%s", body)
+	for _, want := range []string{
+		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải", "Ví dụ cụ thể",
+		"Đề bài gốc", "Trebuchet?!", "1abc2", "Second part text.",
+		`<pre><code class="language-go">`, "counts := map[int64]int{}",
+		"Đoạn mã tách từng token", "&amp;", "&#39;first&#39;",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("generated page missing %q:\n%s", want, body)
+		}
 	}
-	if strings.Contains(body, "Trebuchet?!") || strings.Contains(body, "Nội dung gốc") {
-		t.Fatalf("generated page still embeds the original English puzzle:\n%s", body)
+	for _, unwanted := range []string{
+		"Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.",
+		"Nội dung gốc", "<em>your</em>", "secret-script", "alert(",
+	} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("generated page still contains %q:\n%s", unwanted, body)
+		}
 	}
 	if strings.Contains(body, "test-session") {
 		t.Fatal("generated page leaked the session cookie")
