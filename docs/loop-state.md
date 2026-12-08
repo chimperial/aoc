@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Apple system fonts and Python code examples for explain pages (done)
-- Commit: 157cc99 (Apple system fonts and Python explain examples)
+- Last task: Index page Apple system font styling (done)
+- Commit: 4d9956d (Apple font styling for the index UI)
 
 ## Goal
 

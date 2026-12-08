@@ -14,7 +14,7 @@ policy: read-only status, no dispatch
 ## Active
 
 status: idle
-last task: Apple system fonts and Python code examples for explain pages (done)
+last task: Index page Apple system font styling (done)
 owner: operator
 
 ## Direction
@@ -132,8 +132,8 @@ review: review/20261208005743.txt
 ## Active
 
 - Status: idle
-- Last task: Apple system fonts and Python code examples for explain pages (done)
-- Commit: 157cc99 (Apple system fonts and Python explain examples)
+- Last task: Index page Apple system font styling (done)
+- Commit: 4d9956d (Apple font styling for the index UI)
 
 ## Goal
 

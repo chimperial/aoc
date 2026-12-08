@@ -18,7 +18,7 @@ APP_DOMAIN="aoc.sondoha.com"
   printf '\n## Roles\n\n'
   printf -- '- Human owner: operator\n- Agent: coding agent\n'
   printf '\n## Active\n\n'
-  printf 'status: idle\nlast task: Apple system fonts and Python code examples for explain pages (done)\nowner: operator\n'
+  printf 'status: idle\nlast task: Index page Apple system font styling (done)\nowner: operator\n'
   printf '\n## Direction\n\n'
   printf -- '- Open items: None.\n'
   printf '\n## Recent memory\n\n'
