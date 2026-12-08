@@ -14,7 +14,7 @@ policy: read-only status, no dispatch
 ## Active
 
 status: idle
-last task: Vietnamese explain pages and conditional day index (done)
+last task: Explain page index and redeploy rule (done)
 owner: operator
 
 ## Direction
@@ -25,6 +25,7 @@ owner: operator
 
 - Scaffolded by gbase create.
 - Added `aoc explain <n>`: writes an owner-only Vietnamese page at /day/<n>, and the macOS terminal index links only generated days.
+- Creating a new explained day page requires updating the index UI and redeploying the app.
 
 ## Standing knowledge
 
@@ -45,6 +46,7 @@ Constraints: <limits, or none>
 - Keep the app stdlib-only and Go 1.22 compatible.
 - Never copy secrets, cookies or private paths into code, docs or logs.
 - Keep the local hub read-only; it must not dispatch work.
+- When a new explained day page is created, update the index UI so it links that day, then redeploy the app.
 - End-of-task review replies show the full public review URL only, not the local report path.
 
 ### Constraints
@@ -55,7 +57,7 @@ Constraints: <limits, or none>
 
 - The local agent hub is read-only and derived from tracked docs.
 - The daily timer starts at day 8, checks once at startup and then at 12:00 local time, runs `opencode run "./aoc submit <day>"` once per available day, and keeps owner-only state without printing secrets or paths.
-- The explain command loads the puzzle through the one-hour cache or fetch path, writes an owner-only Vietnamese page, and the index links only generated days.
+- The explain command loads the puzzle through the one-hour cache or fetch path, writes an owner-only Vietnamese page, and the index links only generated days. A new page also means updating the index UI and redeploying the app.
 
 ### Folder map
 
@@ -99,6 +101,7 @@ review: review/20261207183250.txt
 review: review/20261207183359.txt
 review: review/20261207200854.txt
 review: review/20261207201010.txt
+review: review/20261207235654.txt
 
 ## Loop state snapshot
 
@@ -112,8 +115,8 @@ review: review/20261207201010.txt
 ## Active
 
 - Status: idle
-- Last task: Vietnamese explain pages and conditional day index (done)
-- Commit: f273606 (explain)
+- Last task: Explain page index and redeploy rule (done)
+- Commit: pending (explain redeploy rule)
 
 ## Goal
 
@@ -215,6 +218,8 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   Vietnamese page served at /day/<n>, and keeps the macOS-terminal index
   listing every day while linking only generated pages. Errors stay generic,
   and generated files are mode 0600.
+- Recorded the explain page rule: creating a new explained day page requires
+  updating the index UI to link it and redeploying the app.
 
 ## Standing knowledge
 
@@ -239,6 +244,8 @@ Constraints: <limits, or none>
 - Never copy secrets, cookies or private paths into code, docs or logs.
 - Keep the local hub read-only; it must not dispatch work.
 - Deploy must never affect other apps.
+- When a new explained day page is created, update the index UI so it links
+  that day, then redeploy the app.
 - End-of-task review replies show the full public review URL only, not the
   local report path.
 
@@ -303,7 +310,8 @@ Constraints: <limits, or none>
   under an owner-only generated directory. The index scans that directory on
   each request, lists all 25 days, and turns only generated days into links.
   The page escapes external puzzle text and stays read-only: no dispatch, no
-  cookie or path in the page or errors.
+  cookie or path in the page or errors. Creating a new explained day page
+  includes updating the index UI and redeploying the app.
 
 ### Folder map
 

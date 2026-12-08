@@ -161,6 +161,12 @@ func TestAgentHubCarriesReviewURLRule(t *testing.T) {
 	}
 }
 
+func TestAgentHubCarriesExplainRedeployRule(t *testing.T) {
+	if !strings.Contains(agentHubIndex, "update the index UI") || !strings.Contains(agentHubIndex, "redeploy the app") {
+		t.Fatal("agent hub index is missing the explain page index and redeploy rule")
+	}
+}
+
 func TestStaticRootServed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
