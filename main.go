@@ -3386,188 +3386,230 @@ func explainApproach(day int) []string {
 	}
 }
 
-// explainExample pairs a short Go snippet with a Vietnamese explanation of how
-// the snippet works and what result it produces.
+// explainExample pairs a short Python snippet with a Vietnamese explanation of
+// how the snippet works and what result it produces.
 type explainExample struct {
 	Code        string
 	Explanation string
 }
 
 // explainExamples returns concrete, solver-grounded code examples in
-// Vietnamese. Known days show a short Go snippet and explain it; days without
-// a solver return no examples so the page can show a clear fallback note.
+// Vietnamese. Known days show a short Python snippet and explain it; days
+// without a solver return no examples so the page can show a clear fallback
+// note.
 func explainExamples(day int) []explainExample {
 	switch day {
 	case 1:
 		return []explainExample{
 			{
-				Code: `counts := map[int64]int{}
-for _, token := range strings.Fields("1 1 1 2 2 3 4 4 5") {
-    if id, err := strconv.ParseInt(token, 10, 64); err == nil && id >= 0 {
-        counts[id]++
-    }
-}
-// counts = {1:3, 2:2, 3:1, 4:2, 5:1}`,
-				Explanation: "Đoạn mã tách từng token, bỏ qua token không phải số nguyên không âm rồi đếm số lần xuất hiện. Với dãy trên, ID 1 xuất hiện 3 lần; ID 2 và 4 xuất hiện 2 lần; ID 3 và 5 xuất hiện 1 lần.",
+				Code: `from collections import Counter
+
+ids = []
+for token in "1 1 1 2 2 3 4 4 5".split():
+    if token.isdigit():          # bỏ qua token không phải số không âm
+        ids.append(int(token))
+
+counts = Counter(ids)
+# counts = {1: 3, 2: 2, 3: 1, 4: 2, 5: 1}`,
+				Explanation: "Đoạn mã tách từng token, bỏ qua token không phải số nguyên không âm rồi đếm số lần xuất hiện bằng Counter. Với dãy trên, ID 1 xuất hiện 3 lần; ID 2 và 4 xuất hiện 2 lần; ID 3 và 5 xuất hiện 1 lần.",
 			},
 			{
-				Code: `sort.Slice(ranked, func(i, j int) bool {
-    if ranked[i].Count != ranked[j].Count {
-        return ranked[i].Count > ranked[j].Count
-    }
-    return ranked[i].ID < ranked[j].ID
-})
-// Phần Một: 1, 2, 4 => 1 * 2 * 4 = 8
-// Phần Hai: 3, 5, 2 => 3 * 5 * 2 = 30`,
+				Code: `ranked = sorted(counts.items(), key=lambda item: (-item[1], item[0]))
+best = ranked[:3]                                           # 1, 2, 4
+worst = sorted(counts.items(), key=lambda item: (item[1], item[0]))[:3]
+# best  = [(1, 3), (2, 2), (4, 2)] => 1 * 2 * 4 = 8
+# worst = [(3, 1), (5, 1), (2, 2)] => 3 * 5 * 2 = 30`,
 				Explanation: "Sắp xếp giảm dần theo số lần xuất hiện; nếu hai ID xuất hiện cùng số lần thì ID nhỏ hơn đứng trước. Phần Một lấy ba ID đầu nên được 1, 2, 4 với 1 × 2 × 4 = 8; Phần Hai sắp xếp ngược lại nên được 3, 5, 2 với 3 × 5 × 2 = 30.",
 			},
 		}
 	case 2:
 		return []explainExample{
 			{
-				Code: `position := 0 // bắt đầu ở r (0)
-for _, color := range "gr" {
-    target := strings.IndexRune("roygbv", color)
-    step := target - position
-    if step <= 0 {
-        step += 6 // cùng màu hoặc vòng lại là một vòng đầy
-    }
-    partOne += step
+				Code: `colors = "roygbv"
+position = 0                     # bắt đầu ở r (0)
+part_one = 0
+for color in "gr":
+    target = colors.index(color)
+    step = target - position
+    if step <= 0:
+        step += 6                # cùng màu hoặc vòng lại là một vòng đầy
+    part_one += step
     position = target
-}
-// gr: g = 3 bước, r = 3 bước => 6`,
+# gr: g = 3 bước, r = 3 bước => 6`,
 				Explanation: "Mỗi ký tự được đổi thành chỉ số 0..5 theo thứ tự r, o, y, g, b, v. Với chuỗi gr, từ r (0) đến g (3) là 3 bước, rồi từ g (3) về r (0) là 3 bước nữa nên Phần Một được 6.",
 			},
 			{
-				Code: `// Phần Hai: mỗi lượt chọn màu còn lại đi xa nhất
-// r trước: 0 -> 0 là một vòng đầy = 6 bước
-// g sau:  0 -> 3 = 3 bước
-// tổng = 6 + 3 = 9`,
+				Code: `from collections import Counter
+
+remaining = Counter("gr")
+position = 0
+part_two = 0
+while sum(remaining.values()) > 0:
+    best_color, best_step = None, 0
+    for color in colors:
+        if remaining[color] == 0:
+            continue
+        step = colors.index(color) - position
+        if step <= 0:
+            step += 6            # cùng màu hoặc vòng lại là một vòng đầy
+        if step > best_step:
+            best_color, best_step = color, step
+    part_two += best_step
+    position = colors.index(best_color)
+    remaining[best_color] -= 1
+# r trước: đứng yên một vòng đầy = 6 bước
+# g sau:  0 -> 3 = 3 bước
+# tổng = 6 + 3 = 9`,
 				Explanation: "Phần Hai không giữ thứ tự ban đầu mà luôn chọn bước đi xa nhất từ vị trí hiện tại. Từ r, chọn r cho một vòng đầy 6 bước; sau đó chọn g được 3 bước nữa, nên kết quả là 9.",
 			},
 		}
 	case 3:
 		return []explainExample{
 			{
-				Code: `for top := 0; top < rows; top++ {
-    for size := 1; top+size < rows; size++ {
-        bottom := top + size
-        for left := 0; left+size < cols; left++ {
-            if grid[top][left] == '#' && grid[top][left+size] == '#' &&
-                grid[bottom][left] == '#' && grid[bottom][left+size] == '#' {
-                partOne++
-            }
-        }
-    }
-}
-// Lưới #.# / ... / #.# => partOne = 1`,
+				Code: `grid = ["#.#", "...", "#.#"]
+rows, cols = len(grid), len(grid[0])
+part_one = 0
+for top in range(rows):
+    for size in range(1, rows - top):
+        bottom = top + size
+        for left in range(cols - size):
+            if (grid[top][left] == "#" and grid[top][left + size] == "#"
+                    and grid[bottom][left] == "#" and grid[bottom][left + size] == "#"):
+                part_one += 1
+# Lưới #.# / ... / #.# => part_one = 1`,
 				Explanation: "Hai vòng lặp chọn cạnh trên và kích thước hình vuông, vòng trong kiểm tra bốn góc có phải cây không. Với lưới 3×3 gồm các hàng #.#, ... và #.#, hình vuông cạnh 2 có đủ bốn góc là cây nên Phần Một đếm được 1.",
 			},
 			{
-				Code: `// Phần Hai coi mỗi cặp cây là một đường chéo.
-// Hai góc còn lại suy ra từ trung điểm và nửa vòng quay.
-// Mỗi hình vuông có hai đường chéo nên chia đôi kết quả.
-// Ví dụ #.# / ... / #.# => partTwo = 1`,
+				Code: `trees = [(r, c) for r, row in enumerate(grid)
+         for c, cell in enumerate(row) if cell == "#"]
+part_two = 0
+for i, (r1, c1) in enumerate(trees):
+    for r2, c2 in trees[i + 1:]:
+        # hai cây là một đường chéo, suy ra hai góc còn lại
+        r3 = (r1 + r2 + c1 - c2) // 2
+        c3 = (c1 + c2 + r2 - r1) // 2
+        r4 = (r1 + r2 - c1 + c2) // 2
+        c4 = (c1 + c2 - r2 + r1) // 2
+        if (r3, c3) in trees and (r4, c4) in trees:
+            part_two += 1
+part_two //= 2      # mỗi hình vuông có hai đường chéo
+# Lưới #.# / ... / #.# => part_two = 1`,
 				Explanation: "Phần Hai coi hai cây bất kỳ là một đường chéo, suy ra hai góc còn lại rồi kiểm tra chúng. Mỗi hình vuông bị đếm hai lần theo hai đường chéo, nên kết quả cuối cùng được chia đôi; ví dụ này cũng cho 1.",
 			},
 		}
 	case 4:
 		return []explainExample{
 			{
-				Code: `for period := 1; period <= len(barcode); period++ {
-    seen := map[int]byte{}
-    ok := true
-    for i := 0; i < len(barcode); i++ {
-        if barcode[i] == '?' {
-            continue
-        }
-        if color, found := seen[i%period]; found && color != barcode[i] {
-            ok = false
-            break
-        }
-        seen[i%period] = barcode[i]
-    }
-    if ok {
-        return period
-    }
-}
-// ryry => 2, rrrr => 1, r?g => 3`,
+				Code: `def shortest_period(barcode):
+    for period in range(1, len(barcode) + 1):
+        seen = {}
+        for i, color in enumerate(barcode):
+            if color == "?":
+                continue
+            slot = i % period
+            if slot in seen and seen[slot] != color:
+                break
+            seen[slot] = color
+        else:
+            return period
+    return len(barcode)
+
+# ryry => 2, rrrr => 1, r?g => 3`,
 				Explanation: "Với mỗi độ dài dãy lặp có thể, đoạn mã gom các vị trí ở cùng một chỗ trong dãy và yêu cầu chúng cùng màu. ryry cần dãy lặp dài 2, rrrr cần dãy lặp dài 1, còn r?g cần dãy lặp dài 3 vì dãy dài 1 và 2 buộc r với g vào cùng một ô.",
 			},
 			{
-				Code: `// Phần Một: cộng độ dài dãy lặp ngắn nhất của từng dòng
-// ryry = 2, rrrr = 1 => 2 + 1 = 3
-// Phần Hai: bỏ xuống dòng, ghép thành "ryryrrrr"
-// dãy lặp ngắn nhất của mã vạch ghép = 7`,
+				Code: `lines = ["ryry", "rrrr"]
+part_one = sum(shortest_period(line) for line in lines)
+part_two = shortest_period("".join(lines))
+# Phần Một: 2 + 1 = 3
+# Phần Hai: "ryryrrrr" => 7`,
 				Explanation: "Phần Một tính riêng cho từng dòng rồi cộng lại nên được 2 + 1 = 3. Phần Hai bỏ hết ký tự xuống dòng, ghép hai dòng thành một mã vạch duy nhất rồi lặp lại phép tính, cho dãy lặp dài 7.",
 			},
 		}
 	case 5:
 		return []explainExample{
 			{
-				Code: `reachable := map[int]bool{0: true}
-current := []int{0}
-for press := 1; press <= 3; press++ {
-    next := []int{}
-    for _, value := range current {
-        for _, button := range buttons {
-            if result, ok := button.apply(value); ok && !reachable[result] {
-                reachable[result] = true
-                next = append(next, result)
-            }
-        }
-    }
-    current = next
-}
-// [1] => 1 + 11 + 111 = 123`,
+				Code: `buttons = [lambda value: int(str(value) + "1")]   # nút [1]
+reachable = {0}
+current = {0}
+for _ in range(3):
+    next_values = set()
+    for value in current:
+        for button in buttons:
+            result = button(value)
+            if result not in reachable:
+                reachable.add(result)
+                next_values.add(result)
+    current = next_values
+part_one = sum(reachable)
+# [1] => 1 + 11 + 111 = 123`,
 				Explanation: "Bắt đầu từ 0, sau mỗi lần bấm đoạn mã thử mọi nút hợp lệ và chỉ giữ giá trị chưa từng gặp. Với nút [1], sau ba lần bấm ta được 1, 11 và 111 nên Phần Một cộng được 123.",
 			},
 			{
-				Code: `// Phần Hai chạy tiếp đến khi không còn giá trị mới
-// trong giới hạn bốn chữ số (<= 9999).
-// [1]: 1111 được cộng; 11111 vượt giới hạn nên dừng.
-// tổng = 1 + 11 + 111 + 1111 = 1234`,
+				Code: `reachable = {0}
+frontier = [0]
+while frontier:
+    value = frontier.pop()
+    for button in buttons:
+        result = button(value)
+        if result <= 9999 and result not in reachable:
+            reachable.add(result)
+            frontier.append(result)
+part_two = sum(reachable)
+# [1]: 1 + 11 + 111 + 1111 = 1234`,
 				Explanation: "Phần Hai tiếp tục mở rộng cho đến khi không còn giá trị mới, coi lần bấm vượt quá 9999 là không đổi giá trị. Với nút [1], giá trị 1111 vẫn hợp lệ còn 11111 bị loại, nên tổng là 1234.",
 			},
 		}
 	case 6:
 		return []explainExample{
 			{
-				Code: `middle := grid.At[day6Point{
-    X: (grid.N - 1) / 2,
-    Y: (grid.N - 1) / 2,
-}]
-// Lưới 3×3 xếp ID 1..9 theo hàng => middle = 5`,
+				Code: `n = 3
+ids = list(range(1, n * n + 1))
+middle = ids[(n * n) // 2]
+# Lưới 3×3 xếp ID 1..9 theo hàng => middle = 5`,
 				Explanation: "Lưới vuông có cạnh lẻ nên có đúng một đèn ở giữa. Với lưới 3×3 xếp ID 1..9 theo hàng, ô giữa nằm ở tọa độ (1,1) và mang ID 5, đó là kết quả Phần Một.",
 			},
 			{
-				Code: `coordinates, err := day6OrientedCoordinates(
-    grid.ByID,
-    targets, // đèn 1, 2, 3 tại (47,30), (29,59), (56,35)
-    2026,
-)
-// thử 8 cách xoay hoặc lật + phép dịch chuyển khớp 3 đèn mốc
-// rồi đọc tọa độ đèn 2026`,
-				Explanation: "Phần Hai thử tám cách xoay hoặc lật hình vuông cùng phép dịch chuyển xác định bởi ba đèn mốc. Cách khớp cả ba đèn cho biết hướng của lưới, sau đó đoạn mã đọc tọa độ của đèn 2026.",
+				Code: `def transform(point, symmetry):
+    x, y = point
+    choices = [(x, y), (y, -x), (-x, -y), (-y, x),
+               (x, -y), (-x, y), (y, x), (-y, -x)]
+    return choices[symmetry]
+
+anchors = {1: (0, 0), 2: (2, 0), 3: (0, 2)}
+grid = {1: (0, 0), 2: (2, 0), 3: (0, 2), 9: (2, 2)}
+for symmetry in range(8):
+    moved = {light: transform(point, symmetry) for light, point in grid.items()}
+    dx = anchors[1][0] - moved[1][0]
+    dy = anchors[1][1] - moved[1][1]
+    moved = {light: (x + dx, y + dy) for light, (x, y) in moved.items()}
+    if all(moved[light] == anchors[light] for light in anchors):
+        answer = moved[9]
+        break
+# Lưới khớp ba đèn mốc => đèn 9 ở (2, 2)`,
+				Explanation: "Phần Hai thử tám cách xoay hoặc lật hình vuông, dịch chuyển để đèn 1 khớp rồi kiểm tra cả ba đèn mốc. Cách khớp cả ba đèn cho biết hướng của lưới; ở ví dụ nhỏ này lưới giữ nguyên nên đèn 9 ở (2,2).",
 			},
 		}
 	case 7:
 		return []explainExample{
 			{
-				Code: `rules := []string{
-    "A is at 2,4",
-    "SHOVEL is 1,1 from A",
-    "X is between A and SHOVEL",
-}
-positions := resolveDay7(parseRules(rules))
-// A = (2,4), SHOVEL = (3,5), X = (2.5,4.5)`,
+				Code: `positions = {}
+positions["A"] = (2, 4)
+positions["SHOVEL"] = (positions["A"][0] + 1, positions["A"][1] + 1)
+positions["X"] = (
+    (positions["A"][0] + positions["SHOVEL"][0]) / 2,
+    (positions["A"][1] + positions["SHOVEL"][1]) / 2,
+)
+# A = (2, 4), SHOVEL = (3, 5), X = (2.5, 4.5)`,
 				Explanation: "Mỗi dòng được đọc thành một phương trình vị trí. A ở (2,4); SHOVEL lệch (1,1) từ A nên ở (3,5); X nằm giữa A và SHOVEL nên là trung điểm (2.5,4.5).",
 			},
 			{
-				Code: `// Tọa độ được nhân đôi trong lúc giải:
-// A = (4,8), SHOVEL = (6,10), X = (5,9)
-// Nhờ vậy nửa đơn vị vẫn là số nguyên.
-// Khi in kết quả mới chia lại cho 2.`,
+				Code: `# Lưu tọa độ nhân đôi để nửa đơn vị vẫn là số nguyên.
+A = (4, 8)
+SHOVEL = (A[0] + 2, A[1] + 2)          # lệch (1, 1) sau khi nhân đôi
+X = ((A[0] + SHOVEL[0]) // 2, (A[1] + SHOVEL[1]) // 2)
+print(X[0] / 2, X[1] / 2)
+# 2.5 4.5`,
 				Explanation: "Bộ giải lưu tọa độ nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách mà không dùng số thực. Sau khi giải các phương trình, kết quả được chia lại cho 2 khi in, nên X hiện ra là 2.5,4.5.",
 			},
 		}
@@ -3582,16 +3624,16 @@ func explainNoSolverNote(day int) string {
 	return fmt.Sprintf("Bộ giải CLI cho Ngày %d chưa được bổ sung, nên chưa có ví dụ mã cụ thể. Ví dụ sẽ xuất hiện khi bộ giải của ngày này hoàn thiện.", day)
 }
 
-const explainPageCSS = `:root{color-scheme:dark}
+const explainPageCSS = `:root{color-scheme:dark;--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display","Helvetica Neue",Arial,sans-serif;--mono:"SFMono-Regular",ui-monospace,"SF Mono",Menlo,Monaco,Consolas,"Liberation Mono",monospace}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;background:#0b0f14;color:#d8dee9;font-family:"SFMono-Regular",Menlo,Monaco,Consolas,"Liberation Mono",monospace;line-height:1.65}
+body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;background:#0b0f14;color:#d8dee9;font-family:var(--ui);line-height:1.65}
 .window{width:min(920px,100%);border:1px solid #2a3441;border-radius:12px;background:#11161d;box-shadow:0 24px 80px rgba(0,0,0,.55);overflow:hidden}
 .bar{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid #26303c;background:#171e27}
 .dot{width:12px;height:12px;border-radius:50%;display:inline-block}
 .red{background:#ff5f57}.yellow{background:#febc2e}.green{background:#28c840}
-.title{margin-left:10px;color:#8b98a8;font-size:12px}
+.title{margin-left:10px;color:#8b98a8;font-size:12px;font-family:var(--mono)}
 .screen{padding:26px 30px 32px}
-.prompt{margin:0 0 22px;color:#7f8b9a;font-size:13px}
+.prompt{margin:0 0 22px;color:#7f8b9a;font-size:13px;font-family:var(--mono)}
 .prompt b{color:#8bd5a0;font-weight:600}
 h1{margin:0 0 8px;font-size:clamp(24px,4vw,38px);line-height:1.2;color:#f3f6fa}
 h1 span{display:block;margin-top:8px;color:#8b98a8;font-size:14px;font-weight:400}
@@ -3601,7 +3643,7 @@ h2{margin:0 0 12px;font-size:17px;color:#8bd5a0}
 ol,ul{margin:0;padding-left:24px}
 li{margin:8px 0}
 .example{margin:0 0 22px}
-.example pre{margin:0 0 10px;padding:14px 16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-size:13px;line-height:1.55;overflow-x:auto}
+.example pre{margin:0 0 10px;padding:14px 16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-family:var(--mono);font-size:13px;line-height:1.55;overflow-x:auto}
 .example p{margin:0;color:#9aa7b6}
 .note{margin:0;padding:12px 14px;border:1px dashed #3a4654;border-radius:8px;color:#9aa7b6}
 .back{margin:28px 0 0}
@@ -3611,7 +3653,7 @@ a:hover{text-decoration:underline}
 
 // buildExplainPage returns a self-contained Vietnamese page. It shows the four
 // plain-language sections only: story, problem, approach and concrete examples
-// that pair a Go snippet with an explanation.
+// that pair a Python snippet with an explanation.
 func buildExplainPage(day int) string {
 	title := fmt.Sprintf("Ngày %d — Advent of Code %d", day, aocDayYear)
 	var out strings.Builder
@@ -3643,7 +3685,7 @@ func buildExplainPage(day int) string {
 	}
 	for _, example := range examples {
 		out.WriteString("<figure class=\"example\">\n")
-		fmt.Fprintf(&out, "<pre><code class=\"language-go\">%s</code></pre>\n", html.EscapeString(example.Code))
+		fmt.Fprintf(&out, "<pre><code class=\"language-python\">%s</code></pre>\n", html.EscapeString(example.Code))
 		fmt.Fprintf(&out, "<p>%s</p>\n", html.EscapeString(example.Explanation))
 		out.WriteString("</figure>\n")
 	}

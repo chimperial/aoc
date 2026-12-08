@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Explain pages in plain Vietnamese without raw puzzle text (done)
-- Commit: 2b79790 (plain Vietnamese explain pages)
+- Last task: Apple system fonts and Python code examples for explain pages (done)
+- Commit: pending (Apple system fonts and Python explain examples)
 
 ## Goal
 
@@ -124,6 +124,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   describing equal counts as choosing the smaller ID when two IDs appear the
   same number of times, and updated the tests, docs and hub generator so the
   "Đề bài gốc" section stays absent.
+- Updated the explain pages to use Apple system UI and monospace font stacks
+  with full Vietnamese diacritics support in the macOS terminal dark theme, and
+  replaced the Go examples with readable Python snippets paired with plain
+  Vietnamese explanations for days 1-7; days without a solver keep the clear
+  fallback note. Updated the index UI, tests, docs and hub generator to match.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
@@ -223,11 +228,13 @@ Constraints: <limits, or none>
   (story, problem, approach, concrete code examples) with no introductory
   "Bốn phần..." line and no raw puzzle text, using everyday wording such as
   picking the smaller ID when two IDs appear the same number of times. It uses
-  Go code snippets with Vietnamese explanations for days 1-7 plus a clear
-  fallback for later days. The index scans that directory on each request,
-  lists all 25 days, and turns only generated days into links. The page stays
-  read-only: no dispatch, no cookie or path in the page or errors. Creating a
-  new explained day page includes updating the index UI and redeploying the app.
+  Apple system UI and monospace font stacks with full Vietnamese diacritics
+  support, plus readable Python code snippets with plain Vietnamese
+  explanations for days 1-7 and a clear fallback for later days. The index
+  scans that directory on each request, lists all 25 days, and turns only
+  generated days into links. The page stays read-only: no dispatch, no cookie
+  or path in the page or errors. Creating a new explained day page includes
+  updating the index UI and redeploying the app.
 - The service recreates the socket with its own umask, so the owner runs
   `install/socket_perms.sh` after each restart to set group www-data and mode
   0660. The helper does not restart the app and rejects anything that is not a
@@ -240,7 +247,7 @@ Constraints: <limits, or none>
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily, explain (four-part plain-Vietnamese pages with code examples and no raw puzzle text) and wizard CLIs
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily, explain (four-part plain-Vietnamese pages with Apple system font stacks, Python code examples and no raw puzzle text) and wizard CLIs
 - main_test.go - handler, schema, leaderboard, day, input, solver, submit, daily, explain and wizard tests
 - static/index.html - macOS terminal index listing days with conditional links
 - docs/loop-state.md - goal, direction, memory and standing knowledge
@@ -259,7 +266,7 @@ Constraints: <limits, or none>
   One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)
-- Generate a four-part plain-Vietnamese story, problem, approach and code-example page at /day/<n>, with no raw puzzle text, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
+- Generate a four-part plain-Vietnamese story, problem, approach and Python code-example page at /day/<n> with Apple system fonts, no raw puzzle text, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
 - Save the session cookie -> main.go (`wizard` command)
 - Set the socket group and mode after restart -> install/socket_perms.sh
 - Deploy when systemd owns the app -> install/deploy_service.sh

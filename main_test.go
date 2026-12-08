@@ -269,10 +269,11 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 	}
 	for _, want := range []string{
 		`lang="vi"`, "Ngày 1", "Advent of Code 2026", "aoc explain 1",
-		"SFMono-Regular", "#11161d", "#8bd5a0",
+		"-apple-system", "BlinkMacSystemFont", `"SF Pro Text"`, `"Helvetica Neue"`,
+		`"SFMono-Regular"`, "ui-monospace", `"SF Mono"`, "#11161d", "#8bd5a0",
 		"1 × 2 × 4 = 8", "3 × 5 × 2 = 30",
-		`<pre><code class="language-go">`, "counts := map[int64]int{}",
-		"Đoạn mã tách từng token",
+		`<pre><code class="language-python">`, "from collections import Counter",
+		"counts = Counter(ids)", "Đoạn mã tách từng token",
 		"cùng số lần", "ID nhỏ hơn đứng trước",
 	} {
 		if !strings.Contains(page, want) {
@@ -282,6 +283,7 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 	for _, unwanted := range []string{
 		"Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.",
 		"Đề bài gốc", "phá hòa", "<script>", "Nội dung gốc",
+		`class="language-go"`, "counts := map[int64]int{}",
 	} {
 		if strings.Contains(page, unwanted) {
 			t.Fatalf("explain page still contains %q", unwanted)
@@ -299,7 +301,7 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		"Bốn phần", "Đề bài gốc", "phá hòa",
-		`<pre><code class="language-go">`,
+		`<pre><code class="language-python">`,
 	} {
 		if strings.Contains(unknown, unwanted) {
 			t.Fatalf("generic explain page still contains %q", unwanted)
@@ -378,6 +380,14 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 			}
 			if strings.Contains(example.Explanation, "phá hòa") {
 				t.Fatalf("day %d example still uses jargon: %q", day, example.Explanation)
+			}
+			for _, goOnly := range []string{"package main", "func ", ":= ", "fmt."} {
+				if strings.Contains(example.Code, goOnly) {
+					t.Fatalf("day %d example still uses Go syntax %q: %q", day, goOnly, example.Code)
+				}
+			}
+			if !strings.Contains(example.Code, "#") && !strings.Contains(example.Code, "=") {
+				t.Fatalf("day %d example is not readable Python code: %q", day, example.Code)
 			}
 		}
 	}
@@ -494,7 +504,8 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 	body := string(data)
 	for _, want := range []string{
 		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải", "Ví dụ cụ thể",
-		`<pre><code class="language-go">`, "counts := map[int64]int{}",
+		`<pre><code class="language-python">`, "from collections import Counter",
+		"counts = Counter(ids)", "-apple-system", "ui-monospace",
 		"Đoạn mã tách từng token", "cùng số lần",
 	} {
 		if !strings.Contains(body, want) {
@@ -505,7 +516,7 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 		"Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.",
 		"Đề bài gốc", "phá hòa", "Trebuchet?!", "1abc2", "Second part text.",
 		"&#39;first&#39;", "Nội dung gốc", "<em>your</em>",
-		"secret-script", "alert(",
+		"secret-script", "alert(", `class="language-go"`, "counts := map[int64]int{}",
 	} {
 		if strings.Contains(body, unwanted) {
 			t.Fatalf("generated page still contains %q:\n%s", unwanted, body)
