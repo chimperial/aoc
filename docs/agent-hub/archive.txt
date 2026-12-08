@@ -32,7 +32,7 @@ Run aoc as a standalone Go HTTP app.
 
 - Status: idle
 - Last task: Systemd service deploy helper (done)
-- Commit: pending (service deploy)
+- Commit: af8f4e9 (service deploy)
 
 ## Goal
 

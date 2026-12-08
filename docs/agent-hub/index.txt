@@ -124,7 +124,7 @@ review: review/20261208000653.txt
 
 - Status: idle
 - Last task: Systemd service deploy helper (done)
-- Commit: pending (service deploy)
+- Commit: af8f4e9 (service deploy)
 
 ## Goal
 
