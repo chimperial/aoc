@@ -130,7 +130,7 @@ review: review/20261208003325.txt
 
 - Status: idle
 - Last task: Explain pages in plain Vietnamese without raw puzzle text (done)
-- Commit: 344eb93 (explain code examples)
+- Commit: 2b79790 (plain Vietnamese explain pages)
 
 ## Goal
 
