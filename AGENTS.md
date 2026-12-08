@@ -17,6 +17,7 @@ agent hub at GET /agent-hub/, and an embedded schema.sql.
 
 - AGENTS.md — commands, folder map, task-to-location table, prompt contract, rules
 - docs/loop-state.md — active status, decisions, binding constraints
+- docs/race-playbook.md — fast race-day order, checklist and time savers for agents
 - docs/agent-hub/archive.txt — older memory; served index stays under 25 KB
 - main.go — `app`, `hub`, `health`, `leaderboard`, `day`, `input`, `solve`, `submit`, `race`, `daily`, `explain`, `wizard` areas: Unix socket server, /healthz, read-only agent hub, plain-Vietnamese day pages with Apple system font stacks, Python code examples and no raw puzzle text, and CLIs
 - static/ — `ui` area: embedded static files served at /, including the macOS terminal dark index with Apple system font stacks and conditional day links
@@ -100,6 +101,7 @@ Constraints: <limits, or none>
 | verify | `scripts/test.sh`, `main_test.go` |
 | review / release | `scripts/review.sh`, `scripts/commit.sh` |
 | state / memory | `docs/loop-state.md`, `docs/agent-hub/archive.txt` |
+| race day guidance | `docs/race-playbook.md` |
 
 ## End of task
 

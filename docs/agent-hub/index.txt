@@ -14,7 +14,7 @@ policy: read-only status, no dispatch
 ## Active
 
 status: idle
-last task: Day 8 solver (done)
+last task: Race-day playbook (done)
 owner: operator
 
 ## Direction
@@ -31,6 +31,7 @@ owner: operator
 - `install/socket_perms.sh` sets the app socket group and mode 0660 after a restart.
 - `install/deploy_service.sh` builds, restarts the service, applies socket permissions and checks health.
 - `aoc solve 8` reads each requested letter by walking the seed extension backwards, so Part Two can use a start of 100000000000000 without building the string.
+- Race days submit Part One first, refresh the day page to reveal Part Two, then submit Part Two; tests, explain content, docs and review wait until both answers are accepted.
 
 ## Standing knowledge
 
@@ -68,7 +69,7 @@ Constraints: <limits, or none>
 
 ### Folder map
 
-- main.go, main_test.go, static/index.html, docs/loop-state.md, scripts/review.sh, install/socket_perms.sh, install/deploy_service.sh
+- main.go, main_test.go, static/index.html, docs/loop-state.md, docs/race-playbook.md, scripts/review.sh, install/socket_perms.sh, install/deploy_service.sh
 
 ### Task → location table
 
@@ -80,6 +81,7 @@ Constraints: <limits, or none>
 - Generate a four-part plain-Vietnamese story, problem, approach and Python code-example page at /day/<n> with Apple system fonts, no raw puzzle text, and link only generated days -> main.go (`explain`, `/day/{day}`) and static/index.html
 - Set the socket group and mode after a restart -> install/socket_perms.sh
 - Deploy when systemd owns the app -> install/deploy_service.sh
+- Race-day order, cache traps and speed checklist -> docs/race-playbook.md
 
 ## Archive
 
@@ -123,6 +125,8 @@ review: review/20261208004429.txt
 review: review/20261208005743.txt
 review: review/20261208010340.txt
 review: review/20261208045232.txt
+review: review/20261208050740.txt
+review: review/20261208050748.txt
 
 ## Loop state snapshot
 
@@ -136,8 +140,8 @@ review: review/20261208045232.txt
 ## Active
 
 - Status: idle
-- Last task: Day 8 passwords from the seed and large-offset window (done)
-- Commit: 27f2576 (Day 8 solver)
+- Last task: Race-day playbook for faster Part One and Part Two submissions (done)
+- Commit: pending (race-day playbook)
 
 ## Goal
 
@@ -281,6 +285,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   so the solver finds the smallest step containing each position and walks the
   mirror mapping backwards instead of building the enormous string. Day 8 now
   works with `input --solve`, `submit`, `race` and the explain page.
+- Added `docs/race-playbook.md`: the race-day order is Part One solver, submit,
+  refresh the puzzle to read Part Two, solve Part Two, submit, then tests,
+  explain content, docs and review. It records the `--refresh` cache traps, the
+  Python-first algorithm check, the no-blocking-submission rule and a copyable
+  agent prompt.
 
 ## Standing knowledge
 
@@ -405,6 +414,7 @@ Constraints: <limits, or none>
 - main_test.go - handler, schema, leaderboard, day, input, solver, submit, race, daily, explain and wizard tests
 - static/index.html - macOS terminal index listing days with conditional links
 - docs/loop-state.md - goal, direction, memory and standing knowledge
+- docs/race-playbook.md - fast race-day order, checklist and time savers
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
 - install/socket_perms.sh - set the app socket group and mode 0660 after restart
@@ -427,6 +437,7 @@ Constraints: <limits, or none>
 - Set the socket group and mode after restart -> install/socket_perms.sh
 - Deploy when systemd owns the app -> install/deploy_service.sh
 - Leaderboard, day, input, solver, submit, race, daily, explain and wizard tests -> main_test.go
+- Race-day order, cache traps and speed checklist -> docs/race-playbook.md
 - Change schema -> schema.sql
 
 ## Archive

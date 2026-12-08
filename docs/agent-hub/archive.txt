@@ -31,8 +31,8 @@ Run aoc as a standalone Go HTTP app.
 ## Active
 
 - Status: idle
-- Last task: Day 8 passwords from the seed and large-offset window (done)
-- Commit: 27f2576 (Day 8 solver)
+- Last task: Race-day playbook for faster Part One and Part Two submissions (done)
+- Commit: pending (race-day playbook)
 
 ## Goal
 
@@ -176,6 +176,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   so the solver finds the smallest step containing each position and walks the
   mirror mapping backwards instead of building the enormous string. Day 8 now
   works with `input --solve`, `submit`, `race` and the explain page.
+- Added `docs/race-playbook.md`: the race-day order is Part One solver, submit,
+  refresh the puzzle to read Part Two, solve Part Two, submit, then tests,
+  explain content, docs and review. It records the `--refresh` cache traps, the
+  Python-first algorithm check, the no-blocking-submission rule and a copyable
+  agent prompt.
 
 ## Standing knowledge
 
@@ -300,6 +305,7 @@ Constraints: <limits, or none>
 - main_test.go - handler, schema, leaderboard, day, input, solver, submit, race, daily, explain and wizard tests
 - static/index.html - macOS terminal index listing days with conditional links
 - docs/loop-state.md - goal, direction, memory and standing knowledge
+- docs/race-playbook.md - fast race-day order, checklist and time savers
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
 - install/socket_perms.sh - set the app socket group and mode 0660 after restart
@@ -322,6 +328,7 @@ Constraints: <limits, or none>
 - Set the socket group and mode after restart -> install/socket_perms.sh
 - Deploy when systemd owns the app -> install/deploy_service.sh
 - Leaderboard, day, input, solver, submit, race, daily, explain and wizard tests -> main_test.go
+- Race-day order, cache traps and speed checklist -> docs/race-playbook.md
 - Change schema -> schema.sql
 
 ## Archive
