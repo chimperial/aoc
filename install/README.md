@@ -41,6 +41,16 @@ with gbase's SSL settings.
 The default socket is this app folder's ./app.sock, matching the app's own
 SOCK_PATH default. Override it with --socket when the app runs elsewhere.
 
+The service creates the socket with its own umask. After starting or
+restarting the app, set its group and mode so Nginx can read it:
+
+    ./install/socket_perms.sh
+
+It defaults to group www-data and mode 0660, prompts for sudo unless run as
+root, and refuses to touch anything that is not a Unix socket. Use
+`--group NAME`, `--socket PATH` or `--dry-run` to override or preview. Run it
+again after every restart because the socket is recreated.
+
 ## Backups
 
 Before an existing Nginx site or systemd unit is replaced, the installer

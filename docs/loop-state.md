@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Explain page index and redeploy rule (done)
-- Commit: 6ea1906 (explain redeploy rule)
+- Last task: Socket group and mode helper (done)
+- Commit: pending (socket permissions)
 
 ## Goal
 
@@ -113,6 +113,9 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   and generated files are mode 0600.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
+- Added `install/socket_perms.sh`: after a restart it sets the app socket to
+  group www-data and mode 0660, uses sudo only for the ownership change, and
+  refuses to touch a path that is not a Unix socket.
 
 ## Standing knowledge
 
@@ -205,6 +208,10 @@ Constraints: <limits, or none>
   The page escapes external puzzle text and stays read-only: no dispatch, no
   cookie or path in the page or errors. Creating a new explained day page
   includes updating the index UI and redeploying the app.
+- The service recreates the socket with its own umask, so the owner runs
+  `install/socket_perms.sh` after each restart to set group www-data and mode
+  0660. The helper does not restart the app and rejects anything that is not a
+  Unix socket.
 
 ### Folder map
 
@@ -215,6 +222,7 @@ Constraints: <limits, or none>
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
+- install/socket_perms.sh - set the app socket group and mode 0660 after restart
 
 ### Task → location table
 
@@ -228,6 +236,7 @@ Constraints: <limits, or none>
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)
 - Generate a Vietnamese summary and solution page at /day/<n>, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
 - Save the session cookie -> main.go (`wizard` command)
+- Set the socket group and mode after restart -> install/socket_perms.sh
 - Leaderboard, day, input, solver, submit, daily, explain and wizard tests -> main_test.go
 - Change schema -> schema.sql
 

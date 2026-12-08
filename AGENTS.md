@@ -26,13 +26,14 @@ agent hub at GET /agent-hub/, and an embedded schema.sql.
 - scripts/review.sh — `review` area: review snapshot with Done-when, summary, scope and owner decisions
 - scripts/build_hub_index.sh — `hub` area: regenerate docs/agent-hub/index.txt and archive.txt
 - scripts/commit.sh — `release` area: commit and optional push, print short hash
-- install/install_domain.sh, install/setup_git.sh, install/deploy.sh, install/install.sh, install/agent_hub.sh, install/README.md — `install` area
+- install/install_domain.sh, install/setup_git.sh, install/deploy.sh, install/install.sh, install/agent_hub.sh, install/socket_perms.sh, install/README.md — `install` area
 - docs/agent-hub/index.txt — `hub` area: served hub status
 
 ## Commands
 
 - Rebuild/start/check: `go build -o aoc . && SOCK_PATH=./app.sock ./aoc & pid=$!; sleep 0.2; curl --unix-socket ./app.sock http://localhost/healthz; kill $pid`
 - Verify (tests + build + health, no deployed socket/real DB): `./scripts/test.sh`
+- Socket group and mode after restart: `./install/socket_perms.sh [--group www-data] [--dry-run]` (prompts for sudo)
 - Agent hub link: `./aoc agent-hub token`
 - Rotate agent hub token: `./aoc agent-hub rotate`
 - Leaderboard: `./aoc leaderboard [--refresh]`
@@ -91,7 +92,7 @@ Constraints: <limits, or none>
 | CLI / session wizard | `main.go` (`wizard`), `main_test.go` |
 | ui | `static/` |
 | data / schema | `schema.sql` |
-| install / deploy | `install/*.sh`, `install/README.md` |
+| install / deploy | `install/*.sh` (including `socket_perms.sh`), `install/README.md` |
 | verify | `scripts/test.sh`, `main_test.go` |
 | review / release | `scripts/review.sh`, `scripts/commit.sh` |
 | state / memory | `docs/loop-state.md`, `docs/agent-hub/archive.txt` |
