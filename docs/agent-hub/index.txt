@@ -116,7 +116,7 @@ review: review/20261207235654.txt
 
 - Status: idle
 - Last task: Explain page index and redeploy rule (done)
-- Commit: pending (explain redeploy rule)
+- Commit: 6ea1906 (explain redeploy rule)
 
 ## Goal
 
