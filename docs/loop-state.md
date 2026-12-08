@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Remove original English explain section (done)
-- Commit: pending (recorded after commit)
+- Commit: b46c711 (remove English section)
 
 ## Goal
 
