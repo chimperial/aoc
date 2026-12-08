@@ -32,7 +32,7 @@ Run aoc as a standalone Go HTTP app.
 
 - Status: idle
 - Last task: Explain code examples and escaped puzzle text (done)
-- Commit: pending (recorded after commit)
+- Commit: 344eb93 (explain code examples)
 
 ## Goal
 

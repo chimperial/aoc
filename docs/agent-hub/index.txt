@@ -129,7 +129,7 @@ review: review/20261208002629.txt
 
 - Status: idle
 - Last task: Explain code examples and escaped puzzle text (done)
-- Commit: pending (recorded after commit)
+- Commit: 344eb93 (explain code examples)
 
 ## Goal
 
