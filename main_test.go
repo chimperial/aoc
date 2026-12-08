@@ -2778,3 +2778,161 @@ func TestParseDailyArgs(t *testing.T) {
 		}
 	}
 }
+
+func TestRaceDayArgValidation(t *testing.T) {
+	valid := map[string]int{
+		"1":    1,
+		"7":    7,
+		"25":   25,
+		" 12 ": 12,
+		"007":  7,
+	}
+	for raw, want := range valid {
+		day, refresh, help, err := parseRaceArgs([]string{raw})
+		if err != nil || help || refresh {
+			t.Fatalf("day %q should be accepted: %v", raw, err)
+		}
+		if day != want {
+			t.Fatalf("day %q parsed as %d, want %d", raw, day, want)
+		}
+	}
+	for _, raw := range []string{"", "  ", "0", "-1", "+3", "26", "100", "abc", "1.5", "1 2"} {
+		if day, _, _, err := parseRaceArgs([]string{raw}); err == nil {
+			t.Fatalf("day %q should be rejected, got %d", raw, day)
+		}
+	}
+	if _, _, help, err := parseRaceArgs([]string{"--help"}); err != nil || !help {
+		t.Fatal("--help should show race usage")
+	}
+	if day, refresh, _, err := parseRaceArgs([]string{"--refresh", "3"}); err != nil || !refresh || day != 3 {
+		t.Fatal("--refresh should be accepted")
+	}
+}
+
+func newRaceTestOptions(t *testing.T, server *httptest.Server, dir string, now time.Time) raceOptions {
+	t.Helper()
+	return raceOptions{
+		Cookie:         "test-session",
+		Client:         server.Client(),
+		BaseURL:        server.URL,
+		Year:           2026,
+		Day:            1,
+		StatePath:      filepath.Join(dir, "race.json"),
+		DayCachePath:   filepath.Join(dir, "day.html"),
+		InputCachePath: filepath.Join(dir, "input.txt"),
+		Now:            now,
+	}
+}
+
+func newRaceTestServer(t *testing.T, levels *[]string) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/answer"):
+			_ = r.ParseForm()
+			*levels = append(*levels, r.PostFormValue("level"))
+			_, _ = w.Write([]byte("<p>That's the right answer!</p>"))
+		case strings.HasSuffix(r.URL.Path, "/input"):
+			_, _ = w.Write([]byte("5 5 5 1 1 2\n"))
+		default:
+			_, _ = w.Write([]byte(testDayHTML))
+		}
+	}))
+}
+
+func TestRaceFirstRunThenPartTwo(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	var levels []string
+	server := newRaceTestServer(t, &levels)
+	defer server.Close()
+	opts := newRaceTestOptions(t, server, dir, now)
+
+	firstOut := &strings.Builder{}
+	if err := runRaceOnce(context.Background(), opts, firstOut); err != nil {
+		t.Fatalf("first race run failed: %v", err)
+	}
+	if len(levels) != 1 || levels[0] != "1" {
+		t.Fatalf("first run levels = %v, want only part 1", levels)
+	}
+	if !strings.Contains(firstOut.String(), "done") {
+		t.Fatalf("first run should print done:\n%s", firstOut.String())
+	}
+	if state := readRaceState(opts.StatePath); !state.PartOneDone {
+		t.Fatal("first run should record part one completion")
+	}
+	info, err := os.Stat(opts.StatePath)
+	if err != nil {
+		t.Fatalf("race state file missing: %v", err)
+	}
+	if info.Mode().Perm()&0077 != 0 {
+		t.Fatalf("race state mode = %o, want owner-only", info.Mode().Perm())
+	}
+	for _, leak := range []string{dir, opts.StatePath, opts.Cookie} {
+		if strings.Contains(firstOut.String(), leak) {
+			t.Fatalf("first run output leaked %q: %s", leak, firstOut.String())
+		}
+	}
+
+	secondOut := &strings.Builder{}
+	if err := runRaceOnce(context.Background(), opts, secondOut); err != nil {
+		t.Fatalf("second race run failed: %v", err)
+	}
+	if len(levels) != 2 || levels[0] != "1" || levels[1] != "2" {
+		t.Fatalf("second run levels = %v, want part 2 after part 1", levels)
+	}
+	if strings.Contains(secondOut.String(), "done") {
+		t.Fatalf("second run should skip part one and not print done:\n%s", secondOut.String())
+	}
+	if state := readRaceState(opts.StatePath); !state.PartOneDone {
+		t.Fatal("second run should keep part one complete")
+	}
+}
+
+func TestRaceErrorsDoNotLeak(t *testing.T) {
+	const bodySecret = "denied response body secret"
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/input") {
+			http.Error(w, bodySecret, http.StatusForbidden)
+			return
+		}
+		_, _ = w.Write([]byte(testDayHTML))
+	}))
+	defer server.Close()
+	opts := newRaceTestOptions(t, server, dir, now)
+
+	err := runRaceOnce(context.Background(), opts, nil)
+	if err == nil {
+		t.Fatal("a forbidden input response should fail")
+	}
+	for _, leak := range []string{bodySecret, opts.Cookie, server.URL, dir, opts.StatePath, opts.DayCachePath, opts.InputCachePath} {
+		if strings.Contains(err.Error(), leak) {
+			t.Fatalf("error leaked %q: %v", leak, err)
+		}
+	}
+}
+
+func TestRaceStateErrorDoesNotLeakPath(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	var levels []string
+	server := newRaceTestServer(t, &levels)
+	defer server.Close()
+	opts := newRaceTestOptions(t, server, dir, now)
+	opts.StatePath = filepath.Join(dir, "state-as-directory")
+	if err := os.MkdirAll(opts.StatePath, 0700); err != nil {
+		t.Fatalf("setup failed: %v", err)
+	}
+
+	err := runRaceOnce(context.Background(), opts, nil)
+	if err == nil {
+		t.Fatal("a state write failure should return an error")
+	}
+	for _, leak := range []string{dir, opts.StatePath, "state-as-directory"} {
+		if strings.Contains(err.Error(), leak) {
+			t.Fatalf("error leaked %q: %v", leak, err)
+		}
+	}
+}

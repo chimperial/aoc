@@ -8,19 +8,20 @@
 ## Active
 
 - Status: idle
-- Last task: Index page Apple system font styling (done)
-- Commit: 4d9956d (Apple font styling for the index UI)
+- Last task: Race CLI with per-day Part One to Part Two state (done)
+- Commit: pending (race CLI)
 
 ## Goal
 
 Run aoc as a standalone Go HTTP app on a Unix socket behind Nginx at
 aoc.sondoha.com, with an embedded schema.sql, a GET /healthz endpoint and a
 read-only local agent hub. Also provide stdlib-only `aoc leaderboard`,
-`aoc day`, `aoc input`, `aoc solve`, `aoc submit`, `aoc daily`, `aoc explain`
-and `aoc wizard` CLIs that cache the configured Advent of Code private
-leaderboard, fetch and summarize a day puzzle, fetch and solve both parts of a
-day input, submit both parts only inside OpenCode, check for new days from day
-8 on a daily 12:00 timer, generate Vietnamese puzzle summaries and solution
+`aoc day`, `aoc input`, `aoc solve`, `aoc submit`, `aoc race`, `aoc daily`,
+`aoc explain` and `aoc wizard` CLIs that cache the configured Advent of Code
+private leaderboard, fetch and summarize a day puzzle, fetch and solve both
+parts of a day input, submit both parts only inside OpenCode, fast-track one
+day from Part One to Part Two across runs, check for new days from day 8 on a
+daily 12:00 timer, generate Vietnamese puzzle summaries and solution
 explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Direction
@@ -140,6 +141,12 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 - Added `install/deploy_service.sh`: builds, restarts aoc.service, applies the
   socket group and mode, and verifies /healthz. `install/deploy.sh` now points
   to it when a service manager already owns the app.
+- Added `aoc race <n>`: validates days 1-25, runs only inside OpenCode, reuses
+  the cached puzzle and input, and submits only the next part. The first run
+  submits Part One, records completion in an owner-only per-day state file and
+  prints `done`; later runs for the same day skip Part One and submit Part Two.
+  Errors stay generic, so cookies, response bodies and filesystem paths never
+  reach the terminal.
 
 ## Standing knowledge
 
@@ -201,6 +208,11 @@ Constraints: <limits, or none>
   caches, submits part one before part two, and never retries a wrong or
   rate-limited answer; it treats "already solved" as success so part two can
   still continue, and a stopped run exits non-zero.
+- The race CLI is limited to OpenCode and days 1-7, reuses the same puzzle and
+  input caches, and reads a per-day owner-only race state file. Without Part One
+  completion it submits Part One only, saves completion and prints `done`;
+  with completion it submits Part Two only. A failed or stopped submission is
+  not marked complete, and state errors stay generic.
 - The day 4 solver treats a barcode's instruction period as the smallest k
   where every known color at positions sharing a residue modulo k agrees;
   Part One sums that period per line and Part Two first removes all line
@@ -250,8 +262,8 @@ Constraints: <limits, or none>
 ### Folder map
 
 - AGENTS.md - operating rules
-- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, daily, explain (four-part plain-Vietnamese pages with Apple system font stacks, Python code examples and no raw puzzle text) and wizard CLIs
-- main_test.go - handler, schema, leaderboard, day, input, solver, submit, daily, explain and wizard tests
+- main.go - Unix socket server, read-only agent hub, leaderboard, day, input, solve, submit, race, daily, explain (four-part plain-Vietnamese pages with Apple system font stacks, Python code examples and no raw puzzle text) and wizard CLIs
+- main_test.go - handler, schema, leaderboard, day, input, solver, submit, race, daily, explain and wizard tests
 - static/index.html - macOS terminal index listing days with conditional links
 - docs/loop-state.md - goal, direction, memory and standing knowledge
 - index.txt - served hub memory
@@ -268,12 +280,13 @@ Constraints: <limits, or none>
   day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
   One/Two or day 7 Parts One/Two -> main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
+- Fast-track the next part per day, with `done` after Part One and owner-only state -> main.go (`race` command)
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)
 - Generate a four-part plain-Vietnamese story, problem, approach and Python code-example page at /day/<n> with Apple system fonts, no raw puzzle text, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
 - Save the session cookie -> main.go (`wizard` command)
 - Set the socket group and mode after restart -> install/socket_perms.sh
 - Deploy when systemd owns the app -> install/deploy_service.sh
-- Leaderboard, day, input, solver, submit, daily, explain and wizard tests -> main_test.go
+- Leaderboard, day, input, solver, submit, race, daily, explain and wizard tests -> main_test.go
 - Change schema -> schema.sql
 
 ## Archive

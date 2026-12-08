@@ -138,6 +138,9 @@ func main() {
 		case "submit":
 			runSubmit(os.Args[2:])
 			return
+		case "race":
+			runRace(os.Args[2:])
+			return
 		case "daily":
 			runDaily(os.Args[2:])
 			return
@@ -224,6 +227,7 @@ func printUsage() {
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
 	fmt.Println("       aoc solve 1|2|3|4|5|6 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
+	fmt.Println("       aoc race <n> [--refresh]")
 	fmt.Println("       aoc daily [--run] [--wait]")
 	fmt.Println("       aoc explain <n> [--refresh]")
 	fmt.Println("       aoc wizard")
@@ -3247,6 +3251,199 @@ func runDaily(args []string) {
 			fmt.Fprintln(os.Stderr, err)
 		}
 	}
+}
+
+// race area: fast-track one day. The first run submits Part One and records
+// completion in an owner-only per-day state file, then prints done. A rerun
+// skips Part One and submits Part Two. Errors stay generic so a cookie, a
+// response body or a filesystem path never reaches the terminal.
+
+type raceState struct {
+	PartOneDone bool `json:"part_one_done"`
+}
+
+type raceOptions struct {
+	Cookie         string
+	Client         *http.Client
+	BaseURL        string
+	Year           int
+	Day            int
+	StatePath      string
+	DayCachePath   string
+	InputCachePath string
+	Refresh        bool
+	Now            time.Time
+}
+
+func raceStatePath(day int) string {
+	return filepath.Join(appBaseDir(), ".tmp", "aoc", fmt.Sprintf("race-%d-%02d.json", aocSubmitYear, day))
+}
+
+func readRaceState(statePath string) raceState {
+	if statePath == "" {
+		return raceState{}
+	}
+	data, err := os.ReadFile(statePath)
+	if err != nil {
+		return raceState{}
+	}
+	var state raceState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return raceState{}
+	}
+	return state
+}
+
+func writeRaceState(statePath string, state raceState) error {
+	if strings.TrimSpace(statePath) == "" {
+		return errors.New("race state path is empty")
+	}
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	return writeOwnerOnlyFile(statePath, data)
+}
+
+func printRaceUsage() {
+	fmt.Println("usage: aoc race <n> [--refresh]")
+	fmt.Println("Fast-tracks Advent of Code 2026 day <n> (1-25): the first run submits part one and prints done, later runs submit part two.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6 and 7 have solvers.")
+	fmt.Println("Race progress is kept in an owner-only per-day state file; no cookie, response body or path is printed.")
+}
+
+func parseRaceArgs(args []string) (int, bool, bool, error) {
+	return parseDayFlags(args)
+}
+
+func runRace(args []string) {
+	day, refresh, help, err := parseRaceArgs(args)
+	if help {
+		printRaceUsage()
+		return
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		printRaceUsage()
+		os.Exit(2)
+	}
+	if !openCodeEnvFrom(os.Getenv) {
+		fmt.Fprintln(os.Stderr, "aoc race only runs inside an OpenCode environment")
+		os.Exit(1)
+	}
+	if !dayHasSolver(day) {
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
+		os.Exit(2)
+	}
+
+	cookie, err := readSessionCookieFrom(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file.")
+		os.Exit(1)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	if err := runRaceOnce(ctx, raceOptions{
+		Cookie:         cookie,
+		Day:            day,
+		StatePath:      raceStatePath(day),
+		DayCachePath:   dayCachePath(day),
+		InputCachePath: inputCachePath(day),
+		Refresh:        refresh,
+	}, os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// runRaceOnce loads the cached or fresh puzzle and input, solves only the next
+// part, submits it once, and records Part One completion before printing done.
+func runRaceOnce(ctx context.Context, opts raceOptions, out io.Writer) error {
+	if out == nil {
+		out = io.Discard
+	}
+	if opts.Day < 1 || opts.Day > aocDayCount {
+		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
+	}
+	if !dayHasSolver(opts.Day) {
+		return errors.New("only days 1, 2, 3, 4, 5, 6 and 7 have solvers")
+	}
+	if strings.TrimSpace(opts.StatePath) == "" {
+		return errors.New("race state path is empty")
+	}
+
+	state := readRaceState(opts.StatePath)
+	target := 1
+	if state.PartOneDone {
+		target = 2
+	}
+
+	if _, _, err := loadDay(ctx, dayOptions{
+		Cookie:    opts.Cookie,
+		CachePath: opts.DayCachePath,
+		Refresh:   opts.Refresh,
+		Now:       opts.Now,
+		Client:    opts.Client,
+		BaseURL:   opts.BaseURL,
+		Year:      opts.Year,
+		Day:       opts.Day,
+	}); err != nil {
+		return err
+	}
+	input, _, err := loadInput(ctx, inputOptions{
+		Cookie:    opts.Cookie,
+		CachePath: opts.InputCachePath,
+		Refresh:   opts.Refresh,
+		Now:       opts.Now,
+		Client:    opts.Client,
+		BaseURL:   opts.BaseURL,
+		Year:      opts.Year,
+		Day:       opts.Day,
+	})
+	if err != nil {
+		return err
+	}
+	answers, err := solveDayAnswers(opts.Day, input)
+	if err != nil {
+		return err
+	}
+	var answer dayAnswer
+	found := false
+	for _, candidate := range answers {
+		if candidate.Level == target {
+			answer = candidate
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("no answer for race part %d", target)
+	}
+	outcomes, err := submitAnswers(ctx, submitOptions{
+		Cookie:  opts.Cookie,
+		Client:  opts.Client,
+		BaseURL: opts.BaseURL,
+		Year:    opts.Year,
+		Day:     opts.Day,
+	}, []dayAnswer{answer})
+	if err != nil {
+		return err
+	}
+	fmt.Fprint(out, submitSummary(opts.Day, outcomes))
+	if !submitOutcomesSucceeded(outcomes) {
+		return errors.New("race submission did not succeed")
+	}
+	if target == 1 {
+		state.PartOneDone = true
+		if err := writeRaceState(opts.StatePath, state); err != nil {
+			return errors.New("could not save race state")
+		}
+		fmt.Fprintln(out, "done")
+	}
+	return nil
 }
 
 // explain area: generate a Vietnamese page for one day under /day/<day>. The
