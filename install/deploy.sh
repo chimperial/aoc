@@ -76,7 +76,7 @@ service_active() {
 }
 
 if service_active; then
-  echo "a service manager already runs $APP_NAME; it must be stopped once by the owner before deploy.sh can run" >&2
+  echo "a service manager already runs $APP_NAME; run ./install/deploy_service.sh instead, or have the owner stop the service once" >&2
   exit 1
 fi
 

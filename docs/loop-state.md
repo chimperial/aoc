@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Socket group and mode helper (done)
-- Commit: cc9c4b2 (socket permissions)
+- Last task: Systemd service deploy helper (done)
+- Commit: pending (service deploy)
 
 ## Goal
 
@@ -116,6 +116,9 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
   group www-data and mode 0660, uses sudo only for the ownership change, and
   refuses to touch a path that is not a Unix socket.
+- Added `install/deploy_service.sh`: builds, restarts aoc.service, applies the
+  socket group and mode, and verifies /healthz. `install/deploy.sh` now points
+  to it when a service manager already owns the app.
 
 ## Standing knowledge
 
@@ -212,6 +215,10 @@ Constraints: <limits, or none>
   `install/socket_perms.sh` after each restart to set group www-data and mode
   0660. The helper does not restart the app and rejects anything that is not a
   Unix socket.
+- When a service manager owns the app, the owner deploys with
+  `install/deploy_service.sh`: build, restart aoc.service, set socket group and
+  mode, then check /healthz. The background `install/deploy.sh` refuses while
+  the service is active.
 
 ### Folder map
 
@@ -223,6 +230,7 @@ Constraints: <limits, or none>
 - index.txt - served hub memory
 - scripts/review.sh - run tests and refresh hub files
 - install/socket_perms.sh - set the app socket group and mode 0660 after restart
+- install/deploy_service.sh - build, restart the service, fix socket permissions and check health
 
 ### Task → location table
 
@@ -237,6 +245,7 @@ Constraints: <limits, or none>
 - Generate a Vietnamese summary and solution page at /day/<n>, and link only generated days -> main.go (`explain` command and `/day/{day}` handler), static/index.html
 - Save the session cookie -> main.go (`wizard` command)
 - Set the socket group and mode after restart -> install/socket_perms.sh
+- Deploy when systemd owns the app -> install/deploy_service.sh
 - Leaderboard, day, input, solver, submit, daily, explain and wizard tests -> main_test.go
 - Change schema -> schema.sql
 

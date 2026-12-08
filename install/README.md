@@ -89,15 +89,25 @@ config generation, SSL copying and backup creation without root.
 
 ## Deploy
 
-After the domain and service are installed, rerun the app with:
+If a service manager runs this app (the systemd unit written by
+install/install_domain.sh), rerun it with:
+
+    ./install/deploy_service.sh
+
+It builds the binary in this folder, restarts aoc.service, sets the socket
+group to www-data and mode 0660, and verifies /healthz. It prompts for sudo
+unless run as root. Use --dry-run to print the steps without changing
+anything. Embedded static/ files need this rebuild and restart to change.
+
+For a manual background run without a service manager, use:
 
     ./install/deploy.sh
 
-It builds the app binary in this folder, restarts the systemd service created
-by install/install_domain.sh, waits for /healthz over ./app.sock, and prints
-only the short commit hash. Use --dry-run to print the steps without
-building or restarting. Embedded static/ files need a rebuild and restart to
-change. It uses elevated privileges only for the service restart.
+It stops only this app's own socket listener, builds, starts the app in the
+background, sets socket permissions, verifies /healthz and prints only the
+short commit hash. Use --dry-run to print the steps without building or
+restarting. It refuses to run while a service manager owns the app; use
+deploy_service.sh in that case.
 
 ## After installing
 
