@@ -14,7 +14,7 @@ policy: read-only status, no dispatch
 ## Active
 
 status: idle
-last task: Race-day playbook (done)
+last task: Revised Day 8 explanation copy (done)
 owner: operator
 
 ## Direction
@@ -127,6 +127,7 @@ review: review/20261208010340.txt
 review: review/20261208045232.txt
 review: review/20261208050740.txt
 review: review/20261208050748.txt
+review: review/20261208051053.txt
 
 ## Loop state snapshot
 
@@ -140,8 +141,8 @@ review: review/20261208050748.txt
 ## Active
 
 - Status: idle
-- Last task: Race-day playbook for faster Part One and Part Two submissions (done)
-- Commit: 56e4105 (race-day playbook)
+- Last task: Revised Day 8 Vietnamese explanation copy (done)
+- Commit: 2a0ae36 (Day 8 explanation copy)
 
 ## Goal
 
@@ -398,6 +399,10 @@ Constraints: <limits, or none>
   generated days into links. The page stays read-only: no dispatch, no cookie
   or path in the page or errors. Creating a new explained day page includes
   updating the index UI and redeploying the app.
+- The day 8 explain page uses the revised Vietnamese copy for the story,
+  problem, four backward-mapping steps and both Python snippet explanations
+  (`extend` and `letter_at`); a test checks the exact wording and keeps raw
+  puzzle text, cookies and paths out.
 - The service recreates the socket with its own umask, so the owner runs
   `install/socket_perms.sh` after each restart to set group www-data and mode
   0660. The helper does not restart the app and rejects anything that is not a
