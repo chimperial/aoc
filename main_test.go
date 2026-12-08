@@ -251,10 +251,10 @@ func TestExplainDayArgValidation(t *testing.T) {
 }
 
 func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
-	page := buildExplainPage(1, "Puzzle text <script>do not run</script>")
+	page := buildExplainPage(1)
 	sections := []string{
 		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải",
-		"Ví dụ cụ thể", "Nội dung gốc (tiếng Anh)",
+		"Ví dụ cụ thể",
 	}
 	last := -1
 	for _, want := range sections {
@@ -276,13 +276,12 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 			t.Fatalf("explain page missing %q", want)
 		}
 	}
-	if strings.Contains(page, "<script>do not run</script>") {
-		t.Fatal("explain page did not escape the puzzle text")
+	for _, unwanted := range []string{"Nội dung gốc", "<pre>"} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("explain page still contains %q", unwanted)
+		}
 	}
-	if !strings.Contains(page, "&lt;script&gt;do not run&lt;/script&gt;") {
-		t.Fatal("explain page lost the escaped puzzle text")
-	}
-	unknown := buildExplainPage(8, "Later puzzle")
+	unknown := buildExplainPage(8)
 	for _, want := range []string{
 		"Đề bài Ngày 8", "Bài toán cần giải",
 		"Bộ giải CLI cho Ngày 8 chưa được bổ sung",
@@ -345,10 +344,10 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 
 func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeExplainPage(dir, 3, buildExplainPage(3, "Puzzle three")); err != nil {
+	if err := writeExplainPage(dir, 3, buildExplainPage(3)); err != nil {
 		t.Fatal("could not write explain page")
 	}
-	if err := writeExplainPage(dir, 20, buildExplainPage(20, "Puzzle twenty")); err != nil {
+	if err := writeExplainPage(dir, 20, buildExplainPage(20)); err != nil {
 		t.Fatal("could not write explain page")
 	}
 	page := renderIndexHTML("<html><body><!-- DAYS --></body></html>", dir)
@@ -373,7 +372,7 @@ func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 
 func TestExplainDayRouteServesGeneratedPage(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeExplainPage(dir, 2, buildExplainPage(2, "Puzzle two")); err != nil {
+	if err := writeExplainPage(dir, 2, buildExplainPage(2)); err != nil {
 		t.Fatal("could not write explain page")
 	}
 	handler := newHandlerAt(dir)
@@ -429,9 +428,11 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 	}
 	body := string(data)
 	if !strings.Contains(body, "Tóm tắt câu chuyện") || !strings.Contains(body, "Bài toán cần giải") ||
-		!strings.Contains(body, "Hướng giải") || !strings.Contains(body, "Ví dụ cụ thể") ||
-		!strings.Contains(body, "Trebuchet?!") {
-		t.Fatalf("generated page is missing puzzle content:\n%s", body)
+		!strings.Contains(body, "Hướng giải") || !strings.Contains(body, "Ví dụ cụ thể") {
+		t.Fatalf("generated page is missing a Vietnamese section:\n%s", body)
+	}
+	if strings.Contains(body, "Trebuchet?!") || strings.Contains(body, "Nội dung gốc") {
+		t.Fatalf("generated page still embeds the original English puzzle:\n%s", body)
 	}
 	if strings.Contains(body, "test-session") {
 		t.Fatal("generated page leaked the session cookie")

@@ -3304,7 +3304,7 @@ func explainStory(day int) string {
 	case 7:
 		return "Bạn nhận được một tấm bản đồ cổ với các chỉ dẫn vị trí: tọa độ tuyệt đối, vị trí tương đối và vị trí nằm giữa hai địa điểm. Cần giải mã để tìm đúng vật phẩm."
 	default:
-		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Bối cảnh và câu chuyện mở đầu của ngày này nằm trong nội dung gốc ở cuối trang.", day, aocDayYear)
+		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Câu chuyện và bối cảnh của ngày này sẽ được bổ sung khi bộ giải hoàn thiện.", day, aocDayYear)
 	}
 }
 
@@ -3327,7 +3327,7 @@ func explainProblem(day int) string {
 	case 7:
 		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần giải hệ phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
 	default:
-		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, hãy đọc nội dung gốc ở cuối trang để xác định dữ liệu đầu vào và hai câu hỏi của Phần Một và Phần Hai."
+		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, trang giữ các bước đọc đề và xác định hai câu hỏi của Phần Một và Phần Hai."
 	}
 }
 
@@ -3438,7 +3438,7 @@ func explainExamples(day int) []string {
 	default:
 		return []string{
 			fmt.Sprintf("Bộ giải CLI cho Ngày %d chưa được bổ sung, nên chưa có ví dụ số cụ thể từ chương trình.", day),
-			"Các ví dụ mẫu trong nội dung gốc ở cuối trang là nguồn tham khảo tốt nhất cho đến khi có bộ giải.",
+			"Ví dụ mẫu sẽ được thêm cùng bộ giải của ngày này.",
 		}
 	}
 }
@@ -3461,15 +3461,13 @@ section{margin-top:26px;padding-top:22px;border-top:1px solid #232d39}
 h2{margin:0 0 12px;font-size:17px;color:#8bd5a0}
 ol,ul{margin:0;padding-left:24px}
 li{margin:8px 0}
-pre{white-space:pre-wrap;word-wrap:break-word;margin:0;padding:16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-size:13px;line-height:1.6;overflow:auto;max-height:52vh}
 .back{margin:28px 0 0}
 a{color:#79b8ff;text-decoration:none}
 a:hover{text-decoration:underline}
 @media(max-width:560px){.screen{padding:20px 18px 26px}body{padding:16px 8px}}`
 
-// buildExplainPage returns a self-contained Vietnamese page. The puzzle text
-// is escaped because it comes from an external HTML page.
-func buildExplainPage(day int, puzzle string) string {
+// buildExplainPage returns a self-contained Vietnamese page.
+func buildExplainPage(day int) string {
 	title := fmt.Sprintf("Ngày %d — Advent of Code %d", day, aocDayYear)
 	var out strings.Builder
 	out.WriteString("<!doctype html>\n<html lang=\"vi\">\n<head>\n")
@@ -3499,9 +3497,6 @@ func buildExplainPage(day int, puzzle string) string {
 		fmt.Fprintf(&out, "<li>%s</li>\n", html.EscapeString(example))
 	}
 	out.WriteString("</ul>\n</section>\n")
-	out.WriteString("<section>\n<h2>Nội dung gốc (tiếng Anh)</h2>\n<pre>")
-	out.WriteString(html.EscapeString(puzzle))
-	out.WriteString("</pre>\n</section>\n")
 	out.WriteString("<p class=\"back\"><a href=\"/\">← Danh sách ngày</a></p>\n")
 	out.WriteString("</div>\n</main>\n</body>\n</html>\n")
 	return out.String()
@@ -3532,11 +3527,12 @@ func writeExplainPage(dir string, day int, page string) error {
 	return writeOwnerOnlyFile(explainPagePath(dir, day), []byte(page))
 }
 
-// generateExplainPage loads the puzzle from the cache or AoC, renders the
-// Vietnamese page and writes it as an owner-only file. Load errors stay
-// generic; write errors are replaced so a filesystem path is never printed.
+// generateExplainPage loads the puzzle from the cache or AoC so the day is
+// validated, renders the Vietnamese page and writes it as an owner-only file.
+// The puzzle text itself is not embedded; load errors stay generic and write
+// errors are replaced so a filesystem path is never printed.
 func generateExplainPage(ctx context.Context, opts explainOptions) error {
-	text, _, err := loadDay(ctx, dayOptions{
+	_, _, err := loadDay(ctx, dayOptions{
 		Cookie:    opts.Cookie,
 		CachePath: opts.CachePath,
 		Refresh:   opts.Refresh,
@@ -3549,7 +3545,7 @@ func generateExplainPage(ctx context.Context, opts explainOptions) error {
 	if err != nil {
 		return err
 	}
-	page := buildExplainPage(opts.Day, text)
+	page := buildExplainPage(opts.Day)
 	if err := writeExplainPage(opts.OutputDir, opts.Day, page); err != nil {
 		return errors.New("could not write the explain page")
 	}

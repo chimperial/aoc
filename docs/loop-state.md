@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Four-part Vietnamese explain pages (done)
-- Commit: 2f2acfb (four-part explain)
+- Last task: Remove original English explain section (done)
+- Commit: pending (recorded after commit)
 
 ## Goal
 
@@ -113,8 +113,8 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   and generated files are mode 0600.
 - Reworked `aoc explain <n>` into four Vietnamese sections: story summary,
   problem statement, solution approach, and concrete examples grounded in the
-  Day 1-7 solvers, with a clear fallback for days without a solver. The
-  original escaped puzzle text stays at the end.
+  Day 1-7 solvers, with a clear fallback for days without a solver. The page no
+  longer embeds the original English puzzle text.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
@@ -211,13 +211,12 @@ Constraints: <limits, or none>
 - The explain command validates days 1-25, loads the puzzle through the same
   one-hour cache or fetch path, and writes a self-contained Vietnamese page
   under an owner-only generated directory. The page presents four sections
-  (story, problem, approach, concrete examples), keeps the escaped original
-  puzzle text last, and uses solver-grounded examples for days 1-7 with a clear
+  (story, problem, approach, concrete examples), omits the original English
+  puzzle text, and uses solver-grounded examples for days 1-7 with a clear
   fallback for later days. The index scans that directory on each request,
-  lists all 25 days, and turns only generated days into links. The page escapes
-  external puzzle text and stays read-only: no dispatch, no cookie or path in
-  the page or errors. Creating a new explained day page includes updating the
-  index UI and redeploying the app.
+  lists all 25 days, and turns only generated days into links. The page stays
+  read-only: no dispatch, no cookie or path in the page or errors. Creating a
+  new explained day page includes updating the index UI and redeploying the app.
 - The service recreates the socket with its own umask, so the owner runs
   `install/socket_perms.sh` after each restart to set group www-data and mode
   0660. The helper does not restart the app and rejects anything that is not a
