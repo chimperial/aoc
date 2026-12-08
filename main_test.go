@@ -251,8 +251,7 @@ func TestExplainDayArgValidation(t *testing.T) {
 }
 
 func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
-	samplePuzzle := "<script>alert('x')</script> & 1abc2"
-	page := buildExplainPage(1, samplePuzzle)
+	page := buildExplainPage(1)
 	sections := []string{
 		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải",
 		"Ví dụ cụ thể",
@@ -273,45 +272,45 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 		"SFMono-Regular", "#11161d", "#8bd5a0",
 		"1 × 2 × 4 = 8", "3 × 5 × 2 = 30",
 		`<pre><code class="language-go">`, "counts := map[int64]int{}",
-		"Đoạn mã tách từng token", "Đề bài gốc",
-		"&lt;script&gt;alert(&#39;x&#39;)&lt;/script&gt; &amp; 1abc2",
+		"Đoạn mã tách từng token",
+		"cùng số lần", "ID nhỏ hơn đứng trước",
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("explain page missing %q", want)
 		}
 	}
-	puzzleIndex := strings.Index(page, "Đề bài gốc")
-	if puzzleIndex <= last {
-		t.Fatal("original puzzle text is not after the four core sections")
-	}
 	for _, unwanted := range []string{
 		"Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.",
-		"<script>", "Nội dung gốc",
+		"Đề bài gốc", "phá hòa", "<script>", "Nội dung gốc",
 	} {
 		if strings.Contains(page, unwanted) {
 			t.Fatalf("explain page still contains %q", unwanted)
 		}
 	}
-	unknown := buildExplainPage(8, "Puzzle for day eight")
+	unknown := buildExplainPage(8)
 	for _, want := range []string{
 		"Đề bài Ngày 8", "Bài toán cần giải",
 		"Bộ giải CLI cho Ngày 8 chưa được bổ sung",
-		"chưa có ví dụ mã cụ thể", "Puzzle for day eight",
+		"chưa có ví dụ mã cụ thể",
 	} {
 		if !strings.Contains(unknown, want) {
 			t.Fatalf("generic explain page missing %q", want)
 		}
 	}
 	for _, unwanted := range []string{
-		"Bốn phần", `<pre><code class="language-go">`,
+		"Bốn phần", "Đề bài gốc", "phá hòa",
+		`<pre><code class="language-go">`,
 	} {
 		if strings.Contains(unknown, unwanted) {
 			t.Fatalf("generic explain page still contains %q", unwanted)
 		}
 	}
 	for day := 1; day <= 25; day++ {
-		if strings.Contains(buildExplainPage(day, ""), "Bốn phần") {
-			t.Fatalf("day %d page still contains the introductory phrasing", day)
+		page := buildExplainPage(day)
+		for _, unwanted := range []string{"Bốn phần", "Đề bài gốc", "phá hòa"} {
+			if strings.Contains(page, unwanted) {
+				t.Fatalf("day %d page still contains %q", day, unwanted)
+			}
 		}
 	}
 }
@@ -377,6 +376,18 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 			if strings.TrimSpace(example.Explanation) == "" {
 				t.Fatalf("day %d example has no Vietnamese explanation", day)
 			}
+			if strings.Contains(example.Explanation, "phá hòa") {
+				t.Fatalf("day %d example still uses jargon: %q", day, example.Explanation)
+			}
+		}
+	}
+	day1Plain := strings.Join([]string{
+		explainExamples(1)[1].Explanation,
+		strings.Join(explainApproach(1), " "),
+	}, " ")
+	for _, want := range []string{"cùng số lần", "ID nhỏ hơn"} {
+		if !strings.Contains(day1Plain, want) {
+			t.Fatalf("day 1 equal-count explanation missing %q: %q", want, day1Plain)
 		}
 	}
 	if examples := explainExamples(8); len(examples) != 0 {
@@ -384,17 +395,17 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 	}
 	fallback := explainNoSolverNote(8)
 	if !strings.Contains(fallback, "Ngày 8") || !strings.Contains(fallback, "chưa") ||
-		strings.Contains(fallback, "Bốn phần") {
+		strings.Contains(fallback, "Bốn phần") || strings.Contains(fallback, "phá hòa") {
 		t.Fatalf("day 8 fallback note = %q", fallback)
 	}
 }
 
 func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeExplainPage(dir, 3, buildExplainPage(3, "")); err != nil {
+	if err := writeExplainPage(dir, 3, buildExplainPage(3)); err != nil {
 		t.Fatal("could not write explain page")
 	}
-	if err := writeExplainPage(dir, 20, buildExplainPage(20, "")); err != nil {
+	if err := writeExplainPage(dir, 20, buildExplainPage(20)); err != nil {
 		t.Fatal("could not write explain page")
 	}
 	page := renderIndexHTML("<html><body><!-- DAYS --></body></html>", dir)
@@ -419,7 +430,7 @@ func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 
 func TestExplainDayRouteServesGeneratedPage(t *testing.T) {
 	dir := t.TempDir()
-	if err := writeExplainPage(dir, 2, buildExplainPage(2, "Mẫu đề Ngày 2")); err != nil {
+	if err := writeExplainPage(dir, 2, buildExplainPage(2)); err != nil {
 		t.Fatal("could not write explain page")
 	}
 	handler := newHandlerAt(dir)
@@ -431,11 +442,13 @@ func TestExplainDayRouteServesGeneratedPage(t *testing.T) {
 	}
 	body := rec.Body.String()
 	if !strings.Contains(body, "Ngày 2") || !strings.Contains(body, "Hướng giải") ||
-		!strings.Contains(body, "Ví dụ cụ thể") || !strings.Contains(body, "Mẫu đề Ngày 2") {
+		!strings.Contains(body, "Ví dụ cụ thể") || !strings.Contains(body, "6 + 3 = 9") {
 		t.Fatalf("day page missing Vietnamese content:\n%s", body)
 	}
-	if strings.Contains(body, "Bốn phần") {
-		t.Fatalf("day page still contains introductory phrasing:\n%s", body)
+	for _, unwanted := range []string{"Bốn phần", "Đề bài gốc", "phá hòa"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("day page still contains %q:\n%s", unwanted, body)
+		}
 	}
 
 	for _, path := range []string{"/day/1", "/day/26", "/day/abc", "/day/2/"} {
@@ -481,9 +494,8 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 	body := string(data)
 	for _, want := range []string{
 		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải", "Ví dụ cụ thể",
-		"Đề bài gốc", "Trebuchet?!", "1abc2", "Second part text.",
 		`<pre><code class="language-go">`, "counts := map[int64]int{}",
-		"Đoạn mã tách từng token", "&amp;", "&#39;first&#39;",
+		"Đoạn mã tách từng token", "cùng số lần",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("generated page missing %q:\n%s", want, body)
@@ -491,7 +503,9 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 	}
 	for _, unwanted := range []string{
 		"Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.",
-		"Nội dung gốc", "<em>your</em>", "secret-script", "alert(",
+		"Đề bài gốc", "phá hòa", "Trebuchet?!", "1abc2", "Second part text.",
+		"&#39;first&#39;", "Nội dung gốc", "<em>your</em>",
+		"secret-script", "alert(",
 	} {
 		if strings.Contains(body, unwanted) {
 			t.Fatalf("generated page still contains %q:\n%s", unwanted, body)

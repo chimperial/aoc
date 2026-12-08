@@ -3286,17 +3286,17 @@ func explainPageExists(dir string, day int) bool {
 
 // explainStory returns the narrative setting of the day in Vietnamese. Known
 // solver days describe the scene; later days fall back to a generic
-// introduction with the original puzzle text below it.
+// introduction in plain language.
 func explainStory(day int) string {
 	switch day {
 	case 1:
-		return "Bạn là kỹ thuật viên của một trạm phát sóng tuyết. Các thiết bị gửi về một danh sách ID bị xáo trộn, và bạn cần tìm ra những ID xuất hiện nhiều nhất và ít nhất để khôi phục tín hiệu."
+		return "Bạn làm việc ở một trạm quan trắc giữa vùng tuyết. Các thiết bị gửi về một danh sách ID bị xáo trộn, và bạn cần tìm ra những ID xuất hiện nhiều nhất và ít nhất để khôi phục tín hiệu."
 	case 2:
-		return "Bạn lái xe trượt tuyết qua sáu waypoint màu sắc xếp thành vòng. Mỗi chỉ dẫn đưa bạn đến waypoint cùng màu; quay lại đúng waypoint hiện tại nghĩa là đi thêm một vòng đầy."
+		return "Bạn lái xe trượt tuyết qua sáu trạm màu xếp thành vòng. Mỗi chỉ dẫn đưa bạn đến trạm cùng màu; quay lại đúng trạm hiện tại nghĩa là đi thêm một vòng đầy."
 	case 3:
 		return "Bạn khảo sát một khu rừng và đánh dấu từng cây trên bản đồ. Nhiệm vụ là tìm những hình vuông có cả bốn góc đều là cây."
 	case 4:
-		return "Bạn vận hành một máy in barcode nhiều màu. Máy lặp lại một chuỗi chỉ dẫn, còn dấu hỏi là vị trí chưa đọc được trên băng giấy."
+		return "Bạn vận hành một máy in mã vạch nhiều màu. Máy lặp lại một dãy lệnh, còn dấu hỏi là vị trí chưa đọc được trên băng giấy."
 	case 5:
 		return "Bạn tìm thấy một chiếc lò vi sóng với bảng nút kỳ lạ. Mỗi lần bấm, giá trị bốn chữ số trên màn hình lại biến đổi theo một phép toán."
 	case 6:
@@ -3317,15 +3317,15 @@ func explainProblem(day int) string {
 	case 2:
 		return "Chuỗi chỉ dẫn chỉ gồm sáu màu r, o, y, g, b, v. Phần Một đi đúng thứ tự và cộng quãng đường. Phần Hai được dùng lại các chỉ dẫn theo thứ tự tùy ý, mỗi lượt chọn màu còn lại đi xa nhất, rồi cộng quãng đường."
 	case 3:
-		return "Cho lưới chữ nhật chỉ gồm # (cây) và . (trống). Phần Một đếm hình vuông thẳng hàng có bốn góc là cây. Phần Hai cũng đếm hình vuông bị xoay, mỗi hình chỉ tính một lần."
+		return "Cho lưới chữ nhật chỉ gồm # (cây) và . (trống). Phần Một đếm hình vuông ngay ngắn theo lưới có bốn góc là cây. Phần Hai cũng đếm hình vuông bị xoay, mỗi hình chỉ tính một lần."
 	case 4:
-		return "Mỗi dòng là một barcode gồm sáu màu r, o, y, g, b và ký tự ?. Cần tìm chu kỳ chỉ dẫn nhỏ nhất sao cho mọi vị trí đã biết cùng số dư theo chu kỳ có cùng màu. Phần Một cộng chu kỳ nhỏ nhất của từng dòng; Phần Hai bỏ hết xuống dòng, ghép thành một barcode rồi tính lại."
+		return "Mỗi dòng là một mã vạch gồm sáu màu r, o, y, g, b và ký tự ?. Cần tìm dãy lệnh lặp lại ngắn nhất sao cho mọi vị trí đã biết ở cùng một chỗ trong dãy đều có cùng màu. Phần Một cộng độ dài dãy lặp ngắn nhất của từng dòng; Phần Hai bỏ hết xuống dòng, ghép thành một mã vạch rồi tính lại."
 	case 5:
-		return "Các nút được viết trong ngoặc vuông: số để nối thêm chữ số, *n để nhân, /n để chia, a->b để thay chữ số, oct để đổi sang bát phân và bksp để xóa chữ số cuối. Bắt đầu từ 0. Phần Một cộng mọi giá trị khác nhau đạt được sau tối đa ba lần bấm; Phần Hai cộng mọi giá trị đạt được với số lần bấm tùy ý khi màn hình vẫn trong bốn chữ số."
+		return "Các nút được viết trong ngoặc vuông: số để nối thêm chữ số, *n để nhân, /n để chia, a->b để thay chữ số, oct để đổi sang hệ cơ số tám và bksp để xóa chữ số cuối. Bắt đầu từ 0. Phần Một cộng mọi giá trị khác nhau đạt được sau tối đa ba lần bấm; Phần Hai cộng mọi giá trị đạt được với số lần bấm tùy ý khi màn hình vẫn trong bốn chữ số."
 	case 6:
 		return "Mỗi dòng ID-other,other,... là các dây nối giữa những đèn kề nhau. Phần Một dựng lại lưới vuông và in ID của đèn ở chính giữa. Phần Hai xoay hoặc lật lưới sao cho đèn 1, 2, 3 lần lượt nằm ở (47,30), (29,59), (56,35), rồi in tọa độ của đèn 2026."
 	case 7:
-		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần giải hệ phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
+		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần lập và giải các phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
 	default:
 		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, trang giữ các bước đọc đề và xác định hai câu hỏi của Phần Một và Phần Hai."
 	}
@@ -3337,45 +3337,45 @@ func explainApproach(day int) []string {
 	switch day {
 	case 1:
 		return []string{
-			"Đếm số lần xuất hiện của từng ID và sắp xếp theo số lần xuất hiện, dùng ID nhỏ hơn để phá hòa.",
+			"Đếm số lần xuất hiện của từng ID, rồi sắp xếp từ nhiều đến ít; nếu hai ID xuất hiện cùng số lần thì ID nhỏ hơn đứng trước.",
 			"Phần Một lấy ba ID đứng đầu; Phần Hai lấy ba ID đứng cuối.",
 			"Nhân ba ID đã chọn và kiểm tra tràn số trước khi in kết quả.",
 		}
 	case 2:
 		return []string{
-			"Gán sáu màu cho sáu waypoint và xử lý mỗi chỉ dẫn như một bước nhảy; bước cùng màu tương ứng một vòng đầy.",
+			"Gán sáu màu cho sáu trạm màu và xử lý mỗi chỉ dẫn như một bước nhảy; bước cùng màu tương ứng một vòng đầy.",
 			"Phần Một cộng dồn quãng đường theo chuỗi màu lặp lại.",
-			"Phần Hai tham lam chọn màu còn lại có bước đi xa nhất tại mỗi lượt.",
+			"Phần Hai luôn chọn màu còn lại cho bước đi xa nhất tại mỗi lượt.",
 		}
 	case 3:
 		return []string{
-			"Đọc bản đồ thành lưới và liệt kê tọa độ các cây.",
-			"Phần Một duyệt các cặp cây theo hàng, kiểm tra hai cột tương ứng để đếm hình vuông thẳng hàng.",
-			"Phần Hai coi mỗi cặp cây là một đường chéo, suy ra hai góc còn lại và chia đôi số cạnh chéo để mỗi hình vuông xoay chỉ được đếm một lần.",
+			"Đọc bản đồ thành lưới và ghi lại tọa độ các cây.",
+			"Phần Một duyệt các cặp cây theo hàng, kiểm tra hai cột tương ứng để đếm hình vuông ngay ngắn theo lưới.",
+			"Phần Hai coi mỗi cặp cây là một đường chéo, suy ra hai góc còn lại và chia đôi số lần đếm để mỗi hình vuông xoay chỉ được tính một lần.",
 		}
 	case 4:
 		return []string{
-			"Xác định chu kỳ chỉ dẫn nhỏ nhất sao cho các màu đã biết tại những vị trí cùng số dư theo chu kỳ phải trùng nhau.",
-			"Phần Một tính chu kỳ nhỏ nhất cho từng dòng rồi cộng lại.",
-			"Phần Hai bỏ hết ký tự xuống dòng, ghép thành một barcode duy nhất rồi lặp lại cùng phép tính.",
+			"Tìm dãy lệnh lặp lại ngắn nhất sao cho các màu đã biết ở cùng một vị trí trong dãy phải giống nhau.",
+			"Phần Một tính độ dài dãy lặp ngắn nhất cho từng dòng rồi cộng lại.",
+			"Phần Hai bỏ hết ký tự xuống dòng, ghép thành một mã vạch duy nhất rồi lặp lại cùng phép tính.",
 		}
 	case 5:
 		return []string{
-			"Mở rộng từng lớp giá trị từ 0 bằng tất cả các nút hợp lệ, không thăm lại giá trị đã có.",
-			"Phần Một dừng sau ba lớp bấm và cộng các giá trị khác nhau nhận được.",
-			"Phần Hai chạy đến khi đạt điểm cố định trong giới hạn bốn chữ số, coi lần bấm vượt giới hạn là không đổi giá trị.",
+			"Bắt đầu từ 0 và lần lượt thử mọi nút hợp lệ để mở rộng các giá trị đạt được sau mỗi lần bấm, không thử lại giá trị đã có.",
+			"Phần Một dừng sau ba lần bấm và cộng các giá trị khác nhau nhận được.",
+			"Phần Hai chạy tiếp đến khi không còn giá trị mới trong giới hạn bốn chữ số, coi lần bấm vượt giới hạn là không đổi giá trị.",
 		}
 	case 6:
 		return []string{
-			"Đọc các dây nối như đồ thị vô hướng có trọng số và kiểm tra mọi cạnh nối hai đèn kề nhau theo phương ngang hoặc dọc.",
-			"Dựng lại tọa độ lưới từ khoảng cách tới hai góc kề nhau, rồi tìm đèn trung tâm.",
-			"Phần Hai thử tám phép đối xứng của hình vuông cùng phép tịnh tiến cố định bởi các đèn mốc, sau đó đọc tọa độ đèn cần tìm.",
+			"Đọc các dây nối thành các cặp đèn hai chiều kèm khoảng cách và kiểm tra mọi dây nối hai đèn kề nhau theo phương ngang hoặc dọc.",
+			"Dựng lại tọa độ lưới từ khoảng cách tới hai góc kề nhau, rồi tìm đèn ở chính giữa.",
+			"Phần Hai thử tám cách xoay hoặc lật hình vuông cùng phép dịch chuyển cố định bởi các đèn mốc, sau đó đọc tọa độ đèn cần tìm.",
 		}
 	case 7:
 		return []string{
-			"Lưu tọa độ ở dạng nhân đôi để biểu diễn chính xác offset và nửa khoảng cách.",
-			"Mỗi chỉ dẫn tạo một phương trình tuyến tính; giải hệ phương trình để tìm các vị trí.",
-			"Phần Một đọc vị trí SHOVEL; Phần Hai đọc vị trí có tên X, chỉ báo kết quả khi biến mục tiêu không phụ thuộc biến tự do.",
+			"Lưu tọa độ ở dạng nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách.",
+			"Mỗi chỉ dẫn tạo một phương trình bậc nhất; giải các phương trình để tìm vị trí.",
+			"Phần Một đọc vị trí SHOVEL; Phần Hai đọc vị trí có tên X, chỉ báo kết quả khi vị trí mục tiêu không phụ thuộc ẩn chưa xác định.",
 		}
 	default:
 		return []string{
@@ -3419,7 +3419,7 @@ for _, token := range strings.Fields("1 1 1 2 2 3 4 4 5") {
 })
 // Phần Một: 1, 2, 4 => 1 * 2 * 4 = 8
 // Phần Hai: 3, 5, 2 => 3 * 5 * 2 = 30`,
-				Explanation: "Sắp xếp giảm dần theo số lần xuất hiện và dùng ID nhỏ hơn để phá hòa. Phần Một lấy ba ID đầu nên được 1, 2, 4 với 1 × 2 × 4 = 8; Phần Hai sắp xếp ngược lại nên được 3, 5, 2 với 3 × 5 × 2 = 30.",
+				Explanation: "Sắp xếp giảm dần theo số lần xuất hiện; nếu hai ID xuất hiện cùng số lần thì ID nhỏ hơn đứng trước. Phần Một lấy ba ID đầu nên được 1, 2, 4 với 1 × 2 × 4 = 8; Phần Hai sắp xếp ngược lại nên được 3, 5, 2 với 3 × 5 × 2 = 30.",
 			},
 		}
 	case 2:
@@ -3443,7 +3443,7 @@ for _, color := range "gr" {
 // r trước: 0 -> 0 là một vòng đầy = 6 bước
 // g sau:  0 -> 3 = 3 bước
 // tổng = 6 + 3 = 9`,
-				Explanation: "Phần Hai không giữ thứ tự ban đầu mà tham lam chọn bước đi xa nhất từ vị trí hiện tại. Từ r, chọn r cho một vòng đầy 6 bước; sau đó chọn g được 3 bước nữa, nên kết quả là 9.",
+				Explanation: "Phần Hai không giữ thứ tự ban đầu mà luôn chọn bước đi xa nhất từ vị trí hiện tại. Từ r, chọn r cho một vòng đầy 6 bước; sau đó chọn g được 3 bước nữa, nên kết quả là 9.",
 			},
 		}
 	case 3:
@@ -3492,14 +3492,14 @@ for _, color := range "gr" {
     }
 }
 // ryry => 2, rrrr => 1, r?g => 3`,
-				Explanation: "Với mỗi chu kỳ ứng viên, đoạn mã gom các vị trí cùng số dư theo chu kỳ và yêu cầu chúng cùng màu. ryry cần chu kỳ 2, rrrr cần chu kỳ 1, còn r?g cần chu kỳ 3 vì chu kỳ 1 và 2 buộc r với g vào cùng một ô.",
+				Explanation: "Với mỗi độ dài dãy lặp có thể, đoạn mã gom các vị trí ở cùng một chỗ trong dãy và yêu cầu chúng cùng màu. ryry cần dãy lặp dài 2, rrrr cần dãy lặp dài 1, còn r?g cần dãy lặp dài 3 vì dãy dài 1 và 2 buộc r với g vào cùng một ô.",
 			},
 			{
-				Code: `// Phần Một: cộng chu kỳ nhỏ nhất của từng dòng
+				Code: `// Phần Một: cộng độ dài dãy lặp ngắn nhất của từng dòng
 // ryry = 2, rrrr = 1 => 2 + 1 = 3
 // Phần Hai: bỏ xuống dòng, ghép thành "ryryrrrr"
-// chu kỳ nhỏ nhất của barcode ghép = 7`,
-				Explanation: "Phần Một tính riêng cho từng dòng rồi cộng lại nên được 2 + 1 = 3. Phần Hai bỏ hết ký tự xuống dòng, ghép hai dòng thành một barcode duy nhất rồi lặp lại phép tính, cho chu kỳ 7.",
+// dãy lặp ngắn nhất của mã vạch ghép = 7`,
+				Explanation: "Phần Một tính riêng cho từng dòng rồi cộng lại nên được 2 + 1 = 3. Phần Hai bỏ hết ký tự xuống dòng, ghép hai dòng thành một mã vạch duy nhất rồi lặp lại phép tính, cho dãy lặp dài 7.",
 			},
 		}
 	case 5:
@@ -3520,14 +3520,14 @@ for press := 1; press <= 3; press++ {
     current = next
 }
 // [1] => 1 + 11 + 111 = 123`,
-				Explanation: "Bắt đầu từ 0, mỗi lớp mở rộng áp dụng mọi nút hợp lệ và chỉ giữ giá trị chưa từng gặp. Với nút [1], sau ba lần bấm ta được 1, 11 và 111 nên Phần Một cộng được 123.",
+				Explanation: "Bắt đầu từ 0, sau mỗi lần bấm đoạn mã thử mọi nút hợp lệ và chỉ giữ giá trị chưa từng gặp. Với nút [1], sau ba lần bấm ta được 1, 11 và 111 nên Phần Một cộng được 123.",
 			},
 			{
 				Code: `// Phần Hai chạy tiếp đến khi không còn giá trị mới
 // trong giới hạn bốn chữ số (<= 9999).
 // [1]: 1111 được cộng; 11111 vượt giới hạn nên dừng.
 // tổng = 1 + 11 + 111 + 1111 = 1234`,
-				Explanation: "Phần Hai tiếp tục mở rộng cho đến khi đạt điểm cố định, coi lần bấm vượt quá 9999 là không đổi giá trị. Với nút [1], giá trị 1111 vẫn hợp lệ còn 11111 bị loại, nên tổng là 1234.",
+				Explanation: "Phần Hai tiếp tục mở rộng cho đến khi không còn giá trị mới, coi lần bấm vượt quá 9999 là không đổi giá trị. Với nút [1], giá trị 1111 vẫn hợp lệ còn 11111 bị loại, nên tổng là 1234.",
 			},
 		}
 	case 6:
@@ -3546,9 +3546,9 @@ for press := 1; press <= 3; press++ {
     targets, // đèn 1, 2, 3 tại (47,30), (29,59), (56,35)
     2026,
 )
-// thử 8 phép đối xứng + phép tịnh tiến khớp 3 đèn mốc
+// thử 8 cách xoay hoặc lật + phép dịch chuyển khớp 3 đèn mốc
 // rồi đọc tọa độ đèn 2026`,
-				Explanation: "Phần Hai thử tám phép đối xứng của hình vuông cùng phép tịnh tiến xác định bởi ba đèn mốc. Phép khớp cả ba đèn cho biết hướng của lưới, sau đó đoạn mã đọc tọa độ của đèn 2026.",
+				Explanation: "Phần Hai thử tám cách xoay hoặc lật hình vuông cùng phép dịch chuyển xác định bởi ba đèn mốc. Cách khớp cả ba đèn cho biết hướng của lưới, sau đó đoạn mã đọc tọa độ của đèn 2026.",
 			},
 		}
 	case 7:
@@ -3568,7 +3568,7 @@ positions := resolveDay7(parseRules(rules))
 // A = (4,8), SHOVEL = (6,10), X = (5,9)
 // Nhờ vậy nửa đơn vị vẫn là số nguyên.
 // Khi in kết quả mới chia lại cho 2.`,
-				Explanation: "Bộ giải lưu tọa độ nhân đôi để biểu diễn chính xác offset và nửa khoảng cách mà không dùng số thực. Sau khi giải hệ phương trình, kết quả được chia lại cho 2 khi in, nên X hiện ra là 2.5,4.5.",
+				Explanation: "Bộ giải lưu tọa độ nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách mà không dùng số thực. Sau khi giải các phương trình, kết quả được chia lại cho 2 khi in, nên X hiện ra là 2.5,4.5.",
 			},
 		}
 	default:
@@ -3604,16 +3604,15 @@ li{margin:8px 0}
 .example pre{margin:0 0 10px;padding:14px 16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-size:13px;line-height:1.55;overflow-x:auto}
 .example p{margin:0;color:#9aa7b6}
 .note{margin:0;padding:12px 14px;border:1px dashed #3a4654;border-radius:8px;color:#9aa7b6}
-.puzzle{white-space:pre-wrap;word-break:break-word;color:#b8c4d2}
 .back{margin:28px 0 0}
 a{color:#79b8ff;text-decoration:none}
 a:hover{text-decoration:underline}
 @media(max-width:560px){.screen{padding:20px 18px 26px}body{padding:16px 8px}}`
 
-// buildExplainPage returns a self-contained Vietnamese page. The four narrative
-// sections come first; concrete examples pair a Go snippet with an explanation.
-// The original puzzle text follows, escaped so it is displayed as plain text.
-func buildExplainPage(day int, puzzle string) string {
+// buildExplainPage returns a self-contained Vietnamese page. It shows the four
+// plain-language sections only: story, problem, approach and concrete examples
+// that pair a Go snippet with an explanation.
+func buildExplainPage(day int) string {
 	title := fmt.Sprintf("Ngày %d — Advent of Code %d", day, aocDayYear)
 	var out strings.Builder
 	out.WriteString("<!doctype html>\n<html lang=\"vi\">\n<head>\n")
@@ -3649,10 +3648,6 @@ func buildExplainPage(day int, puzzle string) string {
 		out.WriteString("</figure>\n")
 	}
 	out.WriteString("</section>\n")
-	if puzzle != "" {
-		out.WriteString("<section>\n<h2>Đề bài gốc</h2>\n")
-		fmt.Fprintf(&out, "<pre class=\"puzzle\">%s</pre>\n</section>\n", html.EscapeString(puzzle))
-	}
 	out.WriteString("<p class=\"back\"><a href=\"/\">← Danh sách ngày</a></p>\n")
 	out.WriteString("</div>\n</main>\n</body>\n</html>\n")
 	return out.String()
@@ -3685,10 +3680,10 @@ func writeExplainPage(dir string, day int, page string) error {
 
 // generateExplainPage loads the puzzle from the cache or AoC so the day is
 // validated, renders the Vietnamese page and writes it as an owner-only file.
-// The puzzle text itself is not embedded; load errors stay generic and write
+// The raw puzzle text is never embedded; load errors stay generic and write
 // errors are replaced so a filesystem path is never printed.
 func generateExplainPage(ctx context.Context, opts explainOptions) error {
-	text, _, err := loadDay(ctx, dayOptions{
+	if _, _, err := loadDay(ctx, dayOptions{
 		Cookie:    opts.Cookie,
 		CachePath: opts.CachePath,
 		Refresh:   opts.Refresh,
@@ -3697,11 +3692,10 @@ func generateExplainPage(ctx context.Context, opts explainOptions) error {
 		BaseURL:   opts.BaseURL,
 		Year:      opts.Year,
 		Day:       opts.Day,
-	})
-	if err != nil {
+	}); err != nil {
 		return err
 	}
-	page := buildExplainPage(opts.Day, text)
+	page := buildExplainPage(opts.Day)
 	if err := writeExplainPage(opts.OutputDir, opts.Day, page); err != nil {
 		return errors.New("could not write the explain page")
 	}
