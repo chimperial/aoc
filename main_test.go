@@ -252,10 +252,25 @@ func TestExplainDayArgValidation(t *testing.T) {
 
 func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 	page := buildExplainPage(1, "Puzzle text <script>do not run</script>")
+	sections := []string{
+		"Tóm tắt câu chuyện", "Bài toán cần giải", "Hướng giải",
+		"Ví dụ cụ thể", "Nội dung gốc (tiếng Anh)",
+	}
+	last := -1
+	for _, want := range sections {
+		index := strings.Index(page, want)
+		if index < 0 {
+			t.Fatalf("explain page missing section %q", want)
+		}
+		if index <= last {
+			t.Fatalf("explain page section %q is out of order", want)
+		}
+		last = index
+	}
 	for _, want := range []string{
-		`lang="vi"`, "Ngày 1", "Advent of Code 2026", "Tóm tắt đề bài",
-		"Hướng giải", "Nội dung gốc (tiếng Anh)", "aoc explain 1",
+		`lang="vi"`, "Ngày 1", "Advent of Code 2026", "aoc explain 1",
 		"SFMono-Regular", "#11161d", "#8bd5a0",
+		"1 × 2 × 4 = 8", "3 × 5 × 2 = 30",
 	} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("explain page missing %q", want)
@@ -268,8 +283,63 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 		t.Fatal("explain page lost the escaped puzzle text")
 	}
 	unknown := buildExplainPage(8, "Later puzzle")
-	if !strings.Contains(unknown, "Đề bài Ngày 8") {
-		t.Fatal("generic Vietnamese summary is missing")
+	for _, want := range []string{
+		"Đề bài Ngày 8", "Bài toán cần giải",
+		"Bộ giải CLI cho Ngày 8 chưa được bổ sung",
+	} {
+		if !strings.Contains(unknown, want) {
+			t.Fatalf("generic explain page missing %q", want)
+		}
+	}
+}
+
+func TestExplainExamplesMatchSolvers(t *testing.T) {
+	day1, err := solveDay1("1 1 1 2 2 3 4 4 5")
+	if err != nil {
+		t.Fatalf("day 1 example failed: %v", err)
+	}
+	if day1.PartOne.Product != 8 || day1.PartTwo.Product != 30 {
+		t.Fatalf("day 1 example products = %d, %d, want 8, 30", day1.PartOne.Product, day1.PartTwo.Product)
+	}
+
+	day2, err := solveDay2("gr")
+	if err != nil {
+		t.Fatalf("day 2 example failed: %v", err)
+	}
+	if day2.PartOne != 6 || day2.PartTwo != 9 {
+		t.Fatalf("day 2 example = %d, %d, want 6, 9", day2.PartOne, day2.PartTwo)
+	}
+
+	day3, err := solveDay3("#.#\n...\n#.#")
+	if err != nil {
+		t.Fatalf("day 3 example failed: %v", err)
+	}
+	if day3.PartOne != 1 || day3.PartTwo != 1 {
+		t.Fatalf("day 3 example = %d, %d, want 1, 1", day3.PartOne, day3.PartTwo)
+	}
+
+	day4, err := solveDay4("ryry\nrrrr")
+	if err != nil {
+		t.Fatalf("day 4 example failed: %v", err)
+	}
+	if day4.PartOne != 3 || day4.PartTwo != 7 {
+		t.Fatalf("day 4 example = %d, %d, want 3, 7", day4.PartOne, day4.PartTwo)
+	}
+
+	day5, err := solveDay5("[1]")
+	if err != nil {
+		t.Fatalf("day 5 example failed: %v", err)
+	}
+	if day5.PartOne != 123 || day5.PartTwo != 1234 {
+		t.Fatalf("day 5 example = %d, %d, want 123, 1234", day5.PartOne, day5.PartTwo)
+	}
+
+	day7, err := solveDay7("A is at 2,4\nSHOVEL is 1,1 from A\nX is between A and SHOVEL")
+	if err != nil {
+		t.Fatalf("day 7 example failed: %v", err)
+	}
+	if day7.PartOne != "3,5" || day7.PartTwo != "2.5,4.5" {
+		t.Fatalf("day 7 example = %q, %q, want 3,5 and 2.5,4.5", day7.PartOne, day7.PartTwo)
 	}
 }
 
@@ -358,7 +428,9 @@ func TestExplainGenerateWritesOwnerOnlyPage(t *testing.T) {
 		t.Fatal("generated page is missing")
 	}
 	body := string(data)
-	if !strings.Contains(body, "Tóm tắt đề bài") || !strings.Contains(body, "Trebuchet?!") {
+	if !strings.Contains(body, "Tóm tắt câu chuyện") || !strings.Contains(body, "Bài toán cần giải") ||
+		!strings.Contains(body, "Hướng giải") || !strings.Contains(body, "Ví dụ cụ thể") ||
+		!strings.Contains(body, "Trebuchet?!") {
 		t.Fatalf("generated page is missing puzzle content:\n%s", body)
 	}
 	if strings.Contains(body, "test-session") {

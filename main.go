@@ -3284,27 +3284,50 @@ func explainPageExists(dir string, day int) bool {
 	return err == nil && info.Mode().IsRegular()
 }
 
-// explainSummary returns a short Vietnamese description of the puzzle. Known
-// solver days get a concrete summary; later days keep a generic Vietnamese
+// explainStory returns the narrative setting of the day in Vietnamese. Known
+// solver days describe the scene; later days fall back to a generic
 // introduction with the original puzzle text below it.
-func explainSummary(day int) string {
+func explainStory(day int) string {
 	switch day {
 	case 1:
-		return "Bạn nhận một danh sách các ID. Phần Một cần ba ID xuất hiện nhiều nhất, Phần Hai cần ba ID xuất hiện ít nhất; khi số lần xuất hiện bằng nhau thì chọn ID nhỏ hơn, rồi nhân ba giá trị đã chọn."
+		return "Bạn là kỹ thuật viên của một trạm phát sóng tuyết. Các thiết bị gửi về một danh sách ID bị xáo trộn, và bạn cần tìm ra những ID xuất hiện nhiều nhất và ít nhất để khôi phục tín hiệu."
 	case 2:
-		return "Bạn di chuyển theo một chuỗi chỉ dẫn màu sắc giữa các waypoint. Phần Một tính quãng đường khi chuỗi màu lặp lại theo thứ tự; Phần Hai mỗi bước chọn màu còn lại giúp đi xa nhất."
+		return "Bạn lái xe trượt tuyết qua sáu waypoint màu sắc xếp thành vòng. Mỗi chỉ dẫn đưa bạn đến waypoint cùng màu; quay lại đúng waypoint hiện tại nghĩa là đi thêm một vòng đầy."
 	case 3:
-		return "Bạn có một bản đồ cây. Phần Một đếm các hình vuông thẳng hàng có bốn góc là cây; Phần Hai cũng đếm các hình vuông bị xoay."
+		return "Bạn khảo sát một khu rừng và đánh dấu từng cây trên bản đồ. Nhiệm vụ là tìm những hình vuông có cả bốn góc đều là cây."
 	case 4:
-		return "Bạn cần tìm chu kỳ chỉ dẫn ngắn nhất để vẽ các barcode nhiều màu. Phần Một tính riêng cho từng dòng; Phần Hai ghép toàn bộ tài liệu thành một barcode lớn."
+		return "Bạn vận hành một máy in barcode nhiều màu. Máy lặp lại một chuỗi chỉ dẫn, còn dấu hỏi là vị trí chưa đọc được trên băng giấy."
 	case 5:
-		return "Bạn có các nút lò vi sóng thay đổi giá trị trên màn hình. Phần Một tính tổng các giá trị khác nhau đạt được sau tối đa ba lần bấm; Phần Hai mở rộng đến toàn bộ miền giá trị hợp lệ."
+		return "Bạn tìm thấy một chiếc lò vi sóng với bảng nút kỳ lạ. Mỗi lần bấm, giá trị bốn chữ số trên màn hình lại biến đổi theo một phép toán."
 	case 6:
-		return "Bạn nhận danh sách dây nối giữa các đèn kèm khoảng cách. Cần dựng lại lưới đèn hình vuông, tìm đèn ở giữa và xác định tọa độ của một đèn sau khi xoay hoặc lật."
+		return "Bạn bước vào một căn phòng tối có lưới đèn hình vuông. Một danh sách dây nối cho biết những đèn nào kề nhau, nhưng vị trí của chúng đã bị xóa."
 	case 7:
-		return "Bạn có các chỉ dẫn vị trí tuyệt đối, tương đối và nửa khoảng cách. Cần giải hệ phương trình để tìm vị trí SHOVEL và vị trí có tên X."
+		return "Bạn nhận được một tấm bản đồ cổ với các chỉ dẫn vị trí: tọa độ tuyệt đối, vị trí tương đối và vị trí nằm giữa hai địa điểm. Cần giải mã để tìm đúng vật phẩm."
 	default:
-		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Phần tóm tắt tiếng Việt sẽ được bổ sung khi bộ giải của ngày này hoàn thiện; nội dung gốc của đề bài được giữ ở cuối trang để tham khảo.", day, aocDayYear)
+		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Bối cảnh và câu chuyện mở đầu của ngày này nằm trong nội dung gốc ở cuối trang.", day, aocDayYear)
+	}
+}
+
+// explainProblem returns the concrete task statement in Vietnamese. It names
+// both parts and their inputs without repeating puzzle answers or the input.
+func explainProblem(day int) string {
+	switch day {
+	case 1:
+		return "Cho một danh sách số nguyên không âm. Phần Một chọn ba ID xuất hiện nhiều nhất và nhân chúng lại; Phần Hai chọn ba ID xuất hiện ít nhất và nhân chúng lại. Khi số lần xuất hiện bằng nhau, ID nhỏ hơn đứng trước; token không phải số nguyên không âm bị bỏ qua."
+	case 2:
+		return "Chuỗi chỉ dẫn chỉ gồm sáu màu r, o, y, g, b, v. Phần Một đi đúng thứ tự và cộng quãng đường. Phần Hai được dùng lại các chỉ dẫn theo thứ tự tùy ý, mỗi lượt chọn màu còn lại đi xa nhất, rồi cộng quãng đường."
+	case 3:
+		return "Cho lưới chữ nhật chỉ gồm # (cây) và . (trống). Phần Một đếm hình vuông thẳng hàng có bốn góc là cây. Phần Hai cũng đếm hình vuông bị xoay, mỗi hình chỉ tính một lần."
+	case 4:
+		return "Mỗi dòng là một barcode gồm sáu màu r, o, y, g, b và ký tự ?. Cần tìm chu kỳ chỉ dẫn nhỏ nhất sao cho mọi vị trí đã biết cùng số dư theo chu kỳ có cùng màu. Phần Một cộng chu kỳ nhỏ nhất của từng dòng; Phần Hai bỏ hết xuống dòng, ghép thành một barcode rồi tính lại."
+	case 5:
+		return "Các nút được viết trong ngoặc vuông: số để nối thêm chữ số, *n để nhân, /n để chia, a->b để thay chữ số, oct để đổi sang bát phân và bksp để xóa chữ số cuối. Bắt đầu từ 0. Phần Một cộng mọi giá trị khác nhau đạt được sau tối đa ba lần bấm; Phần Hai cộng mọi giá trị đạt được với số lần bấm tùy ý khi màn hình vẫn trong bốn chữ số."
+	case 6:
+		return "Mỗi dòng ID-other,other,... là các dây nối giữa những đèn kề nhau. Phần Một dựng lại lưới vuông và in ID của đèn ở chính giữa. Phần Hai xoay hoặc lật lưới sao cho đèn 1, 2, 3 lần lượt nằm ở (47,30), (29,59), (56,35), rồi in tọa độ của đèn 2026."
+	case 7:
+		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần giải hệ phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
+	default:
+		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, hãy đọc nội dung gốc ở cuối trang để xác định dữ liệu đầu vào và hai câu hỏi của Phần Một và Phần Hai."
 	}
 }
 
@@ -3363,6 +3386,63 @@ func explainApproach(day int) []string {
 	}
 }
 
+// explainExamples returns concrete, solver-grounded examples in Vietnamese.
+// Known days use small made-up inputs and state the result the CLI produces;
+// later days explain that no solver example exists yet.
+func explainExamples(day int) []string {
+	switch day {
+	case 1:
+		return []string{
+			"Với dãy 1 1 1 2 2 3 4 4 5: ID 1 xuất hiện 3 lần, ID 2 và 4 xuất hiện 2 lần, ID 3 và 5 xuất hiện 1 lần.",
+			"Phần Một chọn 1, 2, 4 (2 và 4 hòa số lần nên ID nhỏ hơn đứng trước): 1 × 2 × 4 = 8.",
+			"Phần Hai chọn 3, 5, 2 (3 và 5 chỉ xuất hiện 1 lần, sau đó ID 2 nhỏ hơn 4): 3 × 5 × 2 = 30.",
+			"Token như abc hoặc số âm bị bỏ qua; nếu một trong ba ID được chọn là 0 thì tích bằng 0.",
+		}
+	case 2:
+		return []string{
+			"Sáu màu được đánh số 0..5 theo thứ tự r, o, y, g, b, v; mỗi bước là hiệu vị trí, cộng 6 khi hiệu không dương.",
+			"Chuỗi gr: Phần Một đi g (3 bước) rồi r (3 bước) = 6; Phần Hai chọn r trước (6 bước, một vòng đầy) rồi g (3 bước) = 9.",
+			"Chuỗi rr là hai vòng đầy, mỗi vòng 6 bước, nên tổng là 12.",
+		}
+	case 3:
+		return []string{
+			"Lưới 3×3 với các hàng #.#, ... và #.# có một hình vuông cạnh 2 mà bốn góc đều là cây.",
+			"Phần Một duyệt theo hàng và cột nên đếm được 1 hình vuông.",
+			"Phần Hai coi hai đường chéo của hình vuông đó là hai cặp cây, đếm được 2 rồi chia đôi còn 1.",
+		}
+	case 4:
+		return []string{
+			"Barcode rrrr có chu kỳ 1 vì mọi vị trí đều là r.",
+			"Barcode ryry có chu kỳ 2: vị trí 0 và 2 là r, vị trí 1 và 3 là y.",
+			"Barcode r?g cần chu kỳ 3 vì chu kỳ 1 và 2 buộc r với g vào cùng một ô; dấu ? nhận màu nào cũng được.",
+			"Với hai dòng ryry và rrrr, Phần Một được 2 + 1 = 3; Phần Hai ghép thành ryryrrrr trước và được chu kỳ 7.",
+		}
+	case 5:
+		return []string{
+			"Chỉ có nút [1]: từ 0 lần lượt được 1, rồi 11, rồi 111; Phần Một cộng 1 + 11 + 111 = 123.",
+			"Phần Hai đi tiếp được 1111; lần bấm sau cho 11111 vượt quá 9999 nên dừng, tổng là 1 + 11 + 111 + 1111 = 1234.",
+			"Mỗi giá trị chỉ được cộng một lần, nên một nút không đổi giá trị không làm tổng tăng thêm.",
+		}
+	case 6:
+		return []string{
+			"Lưới 3×3 với ID 1..9 xếp theo hàng có đèn chính giữa là 5.",
+			"Mỗi đèn góc có đúng hai dây; khoảng cách tới hai góc kề nhau cho biết hàng và cột của mọi đèn.",
+			"Phần Hai thử tám phép đối xứng của hình vuông; phép khớp ba đèn mốc xác định phép tịnh tiến rồi đọc tọa độ đèn 2026.",
+		}
+	case 7:
+		return []string{
+			"Với A is at 2,4; SHOVEL is 1,1 from A; X is between A and SHOVEL: A = (2,4) và SHOVEL = (3,5).",
+			"X is between A and SHOVEL là trung điểm, nên X = (2.5,4.5).",
+			"Tọa độ được nhân đôi trong lúc giải để giữ chính xác nửa đơn vị; chỉ báo kết quả khi vị trí không phụ thuộc biến tự do.",
+		}
+	default:
+		return []string{
+			fmt.Sprintf("Bộ giải CLI cho Ngày %d chưa được bổ sung, nên chưa có ví dụ số cụ thể từ chương trình.", day),
+			"Các ví dụ mẫu trong nội dung gốc ở cuối trang là nguồn tham khảo tốt nhất cho đến khi có bộ giải.",
+		}
+	}
+}
+
 const explainPageCSS = `:root{color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:flex-start;justify-content:center;padding:32px 16px;background:#0b0f14;color:#d8dee9;font-family:"SFMono-Regular",Menlo,Monaco,Consolas,"Liberation Mono",monospace;line-height:1.65}
@@ -3379,7 +3459,7 @@ h1 span{display:block;margin-top:8px;color:#8b98a8;font-size:14px;font-weight:40
 .tag{margin:0 0 28px;color:#9aa7b6}
 section{margin-top:26px;padding-top:22px;border-top:1px solid #232d39}
 h2{margin:0 0 12px;font-size:17px;color:#8bd5a0}
-ol{margin:0;padding-left:24px}
+ol,ul{margin:0;padding-left:24px}
 li{margin:8px 0}
 pre{white-space:pre-wrap;word-wrap:break-word;margin:0;padding:16px;border:1px solid #26303c;border-radius:8px;background:#0c1117;color:#c7d0db;font-size:13px;line-height:1.6;overflow:auto;max-height:52vh}
 .back{margin:28px 0 0}
@@ -3404,14 +3484,21 @@ func buildExplainPage(day int, puzzle string) string {
 	out.WriteString("<div class=\"screen\">\n")
 	fmt.Fprintf(&out, "<p class=\"prompt\"><b>~ %%</b> aoc explain %d</p>\n", day)
 	fmt.Fprintf(&out, "<h1>Ngày %d<span>Advent of Code %d</span></h1>\n", day, aocDayYear)
-	out.WriteString("<p class=\"tag\">Tóm tắt đề bài và hướng giải bằng tiếng Việt.</p>\n")
-	out.WriteString("<section>\n<h2>Tóm tắt đề bài</h2>\n")
-	fmt.Fprintf(&out, "<p>%s</p>\n</section>\n", html.EscapeString(explainSummary(day)))
+	out.WriteString("<p class=\"tag\">Bốn phần: câu chuyện, bài toán, hướng giải và ví dụ cụ thể.</p>\n")
+	out.WriteString("<section>\n<h2>Tóm tắt câu chuyện</h2>\n")
+	fmt.Fprintf(&out, "<p>%s</p>\n</section>\n", html.EscapeString(explainStory(day)))
+	out.WriteString("<section>\n<h2>Bài toán cần giải</h2>\n")
+	fmt.Fprintf(&out, "<p>%s</p>\n</section>\n", html.EscapeString(explainProblem(day)))
 	out.WriteString("<section>\n<h2>Hướng giải</h2>\n<ol>\n")
 	for _, step := range explainApproach(day) {
 		fmt.Fprintf(&out, "<li>%s</li>\n", html.EscapeString(step))
 	}
 	out.WriteString("</ol>\n</section>\n")
+	out.WriteString("<section>\n<h2>Ví dụ cụ thể</h2>\n<ul>\n")
+	for _, example := range explainExamples(day) {
+		fmt.Fprintf(&out, "<li>%s</li>\n", html.EscapeString(example))
+	}
+	out.WriteString("</ul>\n</section>\n")
 	out.WriteString("<section>\n<h2>Nội dung gốc (tiếng Anh)</h2>\n<pre>")
 	out.WriteString(html.EscapeString(puzzle))
 	out.WriteString("</pre>\n</section>\n")
