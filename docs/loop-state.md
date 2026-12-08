@@ -9,7 +9,7 @@
 
 - Status: idle
 - Last task: Day 8 passwords from the seed and large-offset window (done)
-- Commit: pending (Day 8 solver)
+- Commit: 27f2576 (Day 8 solver)
 
 ## Goal
 
