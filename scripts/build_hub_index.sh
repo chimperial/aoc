@@ -25,6 +25,7 @@ APP_DOMAIN="aoc.sondoha.com"
   printf -- '- Scaffolded by gbase create.\n'
   printf -- '- Added `aoc explain <n>`: writes an owner-only plain-Vietnamese page at /day/<n> with Apple system UI and monospace font stacks, story, problem, approach and Python code-example sections, full Vietnamese diacritic support and no raw puzzle text, and the macOS terminal dark index links only generated days.\n'
   printf -- '- `aoc explain` examples are readable Python snippets paired with plain Vietnamese explanations for days 1-7; days without a solver show a clear fallback note and no introductory "Bốn phần..." line. Equal counts are explained as choosing the smaller ID when two IDs appear the same number of times.\n'
+  printf -- '- The index page uses the same Apple system UI and monospace font stacks with Vietnamese diacritic support, and a served-index test guards the font stacks and Python wording.\n'
   printf -- '- Creating a new explained day page requires updating the index UI and redeploying the app.\n'
   printf -- '- `install/socket_perms.sh` sets the app socket group and mode 0660 after a restart.\n'
   printf -- '- `install/deploy_service.sh` builds, restarts the service, applies socket permissions and checks health.\n'

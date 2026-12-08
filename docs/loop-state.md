@@ -129,6 +129,9 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   replaced the Go examples with readable Python snippets paired with plain
   Vietnamese explanations for days 1-7; days without a solver keep the clear
   fallback note. Updated the index UI, tests, docs and hub generator to match.
+- Applied the same Apple system UI and monospace font smoothing to the index
+  page and added a served-index regression test for the font stacks and Python
+  wording.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to

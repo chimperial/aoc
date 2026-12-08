@@ -178,6 +178,30 @@ func TestStaticRootServed(t *testing.T) {
 	}
 }
 
+func TestStaticIndexUsesAppleSystemFonts(t *testing.T) {
+	rec := httptest.NewRecorder()
+	newHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`lang="vi"`, "-apple-system", "BlinkMacSystemFont", `"SF Pro Text"`,
+		`"Helvetica Neue"`, "font-family:var(--ui)", `"SFMono-Regular"`,
+		"ui-monospace", `"SF Mono"`, "font-family:var(--mono)",
+		"-webkit-font-smoothing:antialiased", "đoạn mã Python",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("index missing %q:\n%s", want, body)
+		}
+	}
+	for _, unwanted := range []string{"đoạn mã Go", "Đề bài gốc", "phá hòa"} {
+		if strings.Contains(body, unwanted) {
+			t.Fatalf("index still contains %q:\n%s", unwanted, body)
+		}
+	}
+}
+
 func TestStaticNestedFileServed(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/index.html", nil))

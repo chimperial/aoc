@@ -26,6 +26,7 @@ owner: operator
 - Scaffolded by gbase create.
 - Added `aoc explain <n>`: writes an owner-only plain-Vietnamese page at /day/<n> with Apple system UI and monospace font stacks, story, problem, approach and Python code-example sections, full Vietnamese diacritic support and no raw puzzle text, and the macOS terminal dark index links only generated days.
 - `aoc explain` examples are readable Python snippets paired with plain Vietnamese explanations for days 1-7; days without a solver show a clear fallback note and no introductory "Bốn phần..." line. Equal counts are explained as choosing the smaller ID when two IDs appear the same number of times.
+- The index page uses the same Apple system UI and monospace font stacks with Vietnamese diacritic support, and a served-index test guards the font stacks and Python wording.
 - Creating a new explained day page requires updating the index UI and redeploying the app.
 - `install/socket_perms.sh` sets the app socket group and mode 0660 after a restart.
 - `install/deploy_service.sh` builds, restarts the service, applies socket permissions and checks health.
@@ -117,6 +118,7 @@ review: review/20261208002156.txt
 review: review/20261208002629.txt
 review: review/20261208003325.txt
 review: review/20261208004429.txt
+review: review/20261208005743.txt
 
 ## Loop state snapshot
 
@@ -251,6 +253,9 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   replaced the Go examples with readable Python snippets paired with plain
   Vietnamese explanations for days 1-7; days without a solver keep the clear
   fallback note. Updated the index UI, tests, docs and hub generator to match.
+- Applied the same Apple system UI and monospace font smoothing to the index
+  page and added a served-index regression test for the font stacks and Python
+  wording.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
