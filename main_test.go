@@ -644,6 +644,69 @@ func TestExplainDay9ExactVietnameseCopy(t *testing.T) {
 	}
 }
 
+func TestExplainDay7ExactVietnameseCopy(t *testing.T) {
+	story := `Bạn nhận được một tấm bản đồ cổ với các chỉ dẫn vị trí: tọa độ tuyệt đối, vị trí tương đối và vị trí nằm giữa hai địa điểm. Cần giải mã để tìm đúng vật phẩm.`
+	problem := `Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần lập và giải các phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5.`
+	approach := []string{
+		"Lưu tọa độ ở dạng nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách.",
+		"Mỗi chỉ dẫn tạo một phương trình bậc nhất; giải các phương trình để tìm vị trí.",
+		"Phần Một đọc vị trí SHOVEL; Phần Hai đọc vị trí có tên X, chỉ báo kết quả khi vị trí mục tiêu không phụ thuộc ẩn chưa xác định.",
+	}
+	explanations := []string{
+		"Mỗi dòng được đọc thành một phương trình vị trí. A ở (2,4); SHOVEL lệch (1,1) từ A nên ở (3,5); X nằm giữa A và SHOVEL nên là trung điểm (2.5,4.5).",
+		"Bộ giải lưu tọa độ nhân đôi để biểu diễn chính xác khoảng lệch và nửa khoảng cách mà không dùng số thực. Sau khi giải các phương trình, kết quả được chia lại cho 2 khi in, nên X hiện ra là 2.5,4.5.",
+	}
+
+	if got := explainStory(7); got != story {
+		t.Fatalf("day 7 story = %q", got)
+	}
+	if got := explainProblem(7); got != problem {
+		t.Fatalf("day 7 problem = %q", got)
+	}
+	gotApproach := explainApproach(7)
+	if len(gotApproach) != len(approach) {
+		t.Fatalf("day 7 approach has %d steps, want %d", len(gotApproach), len(approach))
+	}
+	for i := range approach {
+		if gotApproach[i] != approach[i] {
+			t.Fatalf("day 7 approach step %d = %q", i+1, gotApproach[i])
+		}
+	}
+
+	examples := explainExamples(7)
+	if len(examples) != 2 {
+		t.Fatalf("day 7 has %d code examples, want 2", len(examples))
+	}
+	for i, wantCode := range []string{
+		`positions["SHOVEL"]`,
+		"SHOVEL = (A[0] + 2, A[1] + 2)",
+	} {
+		if !strings.Contains(examples[i].Code, wantCode) {
+			t.Fatalf("day 7 example %d is missing %q: %q", i+1, wantCode, examples[i].Code)
+		}
+		if examples[i].Explanation != explanations[i] {
+			t.Fatalf("day 7 example %d explanation = %q", i+1, examples[i].Explanation)
+		}
+	}
+
+	page := buildExplainPage(7)
+	wantCopy := append([]string{story, problem}, approach...)
+	wantCopy = append(wantCopy, explanations...)
+	for _, want := range wantCopy {
+		if !strings.Contains(page, html.EscapeString(want)) {
+			t.Fatalf("day 7 page missing exact copy %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"Bộ giải CLI cho Ngày 7 chưa được bổ sung",
+		"Bốn phần", "Đề bài gốc",
+	} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("day 7 page still contains %q", unwanted)
+		}
+	}
+}
+
 func TestExplainIndexLinksOnlyGeneratedDays(t *testing.T) {
 	dir := t.TempDir()
 	if err := writeExplainPage(dir, 3, buildExplainPage(3)); err != nil {
