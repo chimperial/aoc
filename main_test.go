@@ -314,10 +314,10 @@ func TestExplainPageVietnameseContentAndTheme(t *testing.T) {
 			t.Fatalf("explain page still contains %q", unwanted)
 		}
 	}
-	unknown := buildExplainPage(9)
+	unknown := buildExplainPage(10)
 	for _, want := range []string{
-		"Đề bài Ngày 9", "Bài toán cần giải",
-		"Bộ giải CLI cho Ngày 9 chưa được bổ sung",
+		"Đề bài Ngày 10", "Bài toán cần giải",
+		"Bộ giải CLI cho Ngày 10 chưa được bổ sung",
 		"chưa có ví dụ mã cụ thể",
 	} {
 		if !strings.Contains(unknown, want) {
@@ -399,7 +399,7 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 		t.Fatalf("day 8 example = %q, %q, want dceacbed and edebcaac", day8.PartOne, day8.PartTwo)
 	}
 
-	for day := 1; day <= 8; day++ {
+	for day := 1; day <= 9; day++ {
 		examples := explainExamples(day)
 		if len(examples) == 0 {
 			t.Fatalf("day %d has a solver but no code examples", day)
@@ -433,13 +433,13 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 			t.Fatalf("day 1 equal-count explanation missing %q: %q", want, day1Plain)
 		}
 	}
-	if examples := explainExamples(9); len(examples) != 0 {
-		t.Fatalf("day 9 has no solver but returned %d code examples", len(examples))
+	if examples := explainExamples(10); len(examples) != 0 {
+		t.Fatalf("day 10 has no solver but returned %d code examples", len(examples))
 	}
-	fallback := explainNoSolverNote(9)
-	if !strings.Contains(fallback, "Ngày 9") || !strings.Contains(fallback, "chưa") ||
+	fallback := explainNoSolverNote(10)
+	if !strings.Contains(fallback, "Ngày 10") || !strings.Contains(fallback, "chưa") ||
 		strings.Contains(fallback, "Bốn phần") || strings.Contains(fallback, "phá hòa") {
-		t.Fatalf("day 9 fallback note = %q", fallback)
+		t.Fatalf("day 10 fallback note = %q", fallback)
 	}
 }
 
@@ -574,6 +574,73 @@ func TestExplainDay8ExactVietnameseCopy(t *testing.T) {
 	}
 	if perm := info.Mode().Perm(); perm != 0600 {
 		t.Fatalf("generated day 8 page mode = %04o, want 0600", perm)
+	}
+}
+
+func TestExplainDay9ExactVietnameseCopy(t *testing.T) {
+	story := `Bạn cùng các chú Elf ghé một quán kem và phát hiện máy làm kem mềm đã hỏng. Khi mở máy ra, bạn thấy bảng mạch in bị trầy xước gần hết các đường dẫn, nên bạn phải đọc lại hình dạng từng đường để in một bảng mạch thay thế.`
+	problem := `Bảng mạch là một lưới các ô: # là vật cản, . là đường dẫn bị hỏng chưa rõ hình dạng, còn |, -, F, 7, L, J là những đường dẫn đã biết. Mỗi đường dẫn luôn nối đúng hai hướng: | nối trên và dưới, - nối trái và phải, F nối dưới và phải, 7 nối dưới và trái, L nối trên và phải, J nối trên và trái. Phần Một suy ra hình dạng của những ô . chỉ còn đúng một khả năng rồi cộng thời gian in của mọi đường đã biết hoặc đã suy ra. Thời gian in của một ô bằng thời gian gốc của hình dạng nhân với 1 + chỉ số hàng + 1000 × chỉ số cột, với hàng và cột đều đếm từ 0. Phần Hai điền nốt mọi ô . sao cho toàn bộ đường dẫn tạo thành một vòng kín duy nhất, rồi tính tổng thời gian in.`
+	approach := []string{
+		"Đọc bảng thành lưới; mỗi ô đã biết giữ cố định cặp hướng của nó, còn mỗi ô . có sáu khả năng là |, -, F, 7, L hoặc J.",
+		"Với từng ô, loại bỏ những hình dạng cần nối theo một hướng mà ô kề bên không thể nối ngược lại; vật cản và mép bảng buộc hướng đó phải tắt.",
+		"Lặp lại việc loại bỏ cho tới khi không còn thay đổi. Phần Một cộng thời gian in của mọi ô chỉ còn đúng một hình dạng.",
+		"Phần Hai thử các lựa chọn còn lại, gộp những cạnh đã chắc chắn và loại mọi vòng kín không phủ hết các đường dẫn, cho tới khi cả bảng là một vòng duy nhất.",
+		"Cộng thời gian in của vòng kín hoàn chỉnh để ra kết quả Phần Hai.",
+	}
+	explanations := []string{
+		"Mỗi hình dạng được biểu diễn bằng một cặp hướng. Ô hỏng ở góc trên trái không thể nối lên trên hoặc sang trái vì đó là mép bảng, nên chỉ hình không dùng hai hướng này còn lại; kết quả là F.",
+		"Mỗi ô có đường dẫn được nhân với hệ số vị trí 1 + hàng + 1000 × cột. Ô F ở góc trên trái có hệ số 1 nên tốn 5 micro giây; ô J ở góc dưới phải có hệ số 1 + 2 + 2000 = 2003 nên tốn 13 × 2003 = 26039 micro giây. Cộng tất cả các ô có đường dẫn và bỏ qua vật cản # được 50104 micro giây.",
+		"Mỗi cạnh nối hai ô kề nhau được thêm vào đồ thị. Một vòng kín hợp lệ khi mọi ô có đúng hai cạnh và cả đồ thị liên thông; với bốn ô xếp thành hình vuông, F, 7, L, J tạo thành một vòng kín nên hàm trả về True.",
+	}
+
+	if got := explainStory(9); got != story {
+		t.Fatalf("day 9 story = %q", got)
+	}
+	if got := explainProblem(9); got != problem {
+		t.Fatalf("day 9 problem = %q", got)
+	}
+	gotApproach := explainApproach(9)
+	if len(gotApproach) != len(approach) {
+		t.Fatalf("day 9 approach has %d steps, want %d", len(gotApproach), len(approach))
+	}
+	for i := range approach {
+		if gotApproach[i] != approach[i] {
+			t.Fatalf("day 9 approach step %d = %q", i+1, gotApproach[i])
+		}
+	}
+
+	examples := explainExamples(9)
+	if len(examples) != 3 {
+		t.Fatalf("day 9 has %d code examples, want 3", len(examples))
+	}
+	for i, wantCode := range []string{
+		"possible = set(shapes)",
+		"factor = 1 + row + 1000 * col",
+		"def single_loop(chosen):",
+	} {
+		if !strings.Contains(examples[i].Code, wantCode) {
+			t.Fatalf("day 9 example %d is missing %q: %q", i+1, wantCode, examples[i].Code)
+		}
+		if examples[i].Explanation != explanations[i] {
+			t.Fatalf("day 9 example %d explanation = %q", i+1, examples[i].Explanation)
+		}
+	}
+
+	page := buildExplainPage(9)
+	wantCopy := append([]string{story, problem}, approach...)
+	wantCopy = append(wantCopy, explanations...)
+	for _, want := range wantCopy {
+		if !strings.Contains(page, html.EscapeString(want)) {
+			t.Fatalf("day 9 page missing exact copy %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"Bộ giải CLI cho Ngày 9 chưa được bổ sung",
+		"Peaceful Parlor", "Bốn phần", "Đề bài gốc",
+	} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("day 9 page still contains %q", unwanted)
+		}
 	}
 }
 

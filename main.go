@@ -4109,6 +4109,8 @@ func explainStory(day int) string {
 		return "Bạn nhận được một tấm bản đồ cổ với các chỉ dẫn vị trí: tọa độ tuyệt đối, vị trí tương đối và vị trí nằm giữa hai địa điểm. Cần giải mã để tìm đúng vật phẩm."
 	case 8:
 		return "Bạn dừng chân ở một trạm nghỉ trước khu thu gom hạt neutrino dưới lòng đất. Cánh cửa phía trước chỉ mở khi bạn nhập đúng mật khẩu được tạo ra từ một chuỗi ký tự mở rộng dần."
+	case 9:
+		return "Bạn cùng các chú Elf ghé một quán kem và phát hiện máy làm kem mềm đã hỏng. Khi mở máy ra, bạn thấy bảng mạch in bị trầy xước gần hết các đường dẫn, nên bạn phải đọc lại hình dạng từng đường để in một bảng mạch thay thế."
 	default:
 		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Câu chuyện và bối cảnh của ngày này sẽ được bổ sung khi bộ giải hoàn thiện.", day, aocDayYear)
 	}
@@ -4134,6 +4136,8 @@ func explainProblem(day int) string {
 		return "Các dòng có dạng A is at x,y, A is x,y from B hoặc A is between B and C. Cần lập và giải các phương trình để xác định vị trí SHOVEL ở Phần Một và vị trí tên X ở Phần Hai; kết quả có thể chứa nửa đơn vị như 2.5."
 	case 8:
 		return "Đầu vào cho bạn một chuỗi khởi đầu (hạt giống), vị trí bắt đầu đọc và độ dài mật khẩu. Qua mỗi lượt N, chương trình cắt N chữ cái tính từ vị trí thứ N của chuỗi hiện tại, đảo ngược thứ tự rồi nối vào cuối chuỗi. Ở Phần Một, bạn đọc mật khẩu bắt đầu từ vị trí đã cho. Ở Phần Hai, vị trí bắt đầu được cộng thêm 100000000000000 nên chuỗi đầy đủ quá lớn để tạo ra trực tiếp; bạn phải lần ngược từng lượt để tìm đúng ký tự."
+	case 9:
+		return "Bảng mạch là một lưới các ô: # là vật cản, . là đường dẫn bị hỏng chưa rõ hình dạng, còn |, -, F, 7, L, J là những đường dẫn đã biết. Mỗi đường dẫn luôn nối đúng hai hướng: | nối trên và dưới, - nối trái và phải, F nối dưới và phải, 7 nối dưới và trái, L nối trên và phải, J nối trên và trái. Phần Một suy ra hình dạng của những ô . chỉ còn đúng một khả năng rồi cộng thời gian in của mọi đường đã biết hoặc đã suy ra. Thời gian in của một ô bằng thời gian gốc của hình dạng nhân với 1 + chỉ số hàng + 1000 × chỉ số cột, với hàng và cột đều đếm từ 0. Phần Hai điền nốt mọi ô . sao cho toàn bộ đường dẫn tạo thành một vòng kín duy nhất, rồi tính tổng thời gian in."
 	default:
 		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, trang giữ các bước đọc đề và xác định hai câu hỏi của Phần Một và Phần Hai."
 	}
@@ -4191,6 +4195,14 @@ func explainApproach(day int) []string {
 			"Khi cần tìm một ký tự ở vị trí xa, xác định lượt N đầu tiên mà chuỗi đã dài tới vị trí đó.",
 			"Nếu ký tự nằm ở đoạn vừa nối thêm, tìm vị trí tương ứng phía trước lượt đó (do đoạn nối đã bị đảo ngược); lặp lại cho tới khi quay về chuỗi khởi đầu.",
 			"Phần Một đọc từ vị trí ban đầu; Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu rồi đọc đủ độ dài cần lấy.",
+		}
+	case 9:
+		return []string{
+			"Đọc bảng thành lưới; mỗi ô đã biết giữ cố định cặp hướng của nó, còn mỗi ô . có sáu khả năng là |, -, F, 7, L hoặc J.",
+			"Với từng ô, loại bỏ những hình dạng cần nối theo một hướng mà ô kề bên không thể nối ngược lại; vật cản và mép bảng buộc hướng đó phải tắt.",
+			"Lặp lại việc loại bỏ cho tới khi không còn thay đổi. Phần Một cộng thời gian in của mọi ô chỉ còn đúng một hình dạng.",
+			"Phần Hai thử các lựa chọn còn lại, gộp những cạnh đã chắc chắn và loại mọi vòng kín không phủ hết các đường dẫn, cho tới khi cả bảng là một vòng duy nhất.",
+			"Cộng thời gian in của vòng kín hoàn chỉnh để ra kết quả Phần Hai.",
 		}
 	default:
 		return []string{
@@ -4457,6 +4469,70 @@ password = text[59:59 + 8]
 print(letter_at("abcde", 100000000000059))
 # e`,
 				Explanation: "Vì Phần Hai cộng thêm 100000000000000 vào vị trí bắt đầu nên không thể dựng toàn bộ chuỗi. Hàm lần ngược tìm lượt đầu tiên phủ tới vị trí cần lấy, ánh xạ ngược về đoạn trước đó, và lặp lại đến khi rơi vào chuỗi khởi đầu nên chỉ mất ít bước.",
+			},
+		}
+	case 9:
+		return []explainExample{
+			{
+				Code: `UP, RIGHT, DOWN, LEFT = 1, 2, 4, 8
+shapes = {
+    "|": UP | DOWN, "-": LEFT | RIGHT,
+    "F": RIGHT | DOWN, "7": LEFT | DOWN,
+    "L": UP | RIGHT, "J": UP | LEFT,
+}
+
+# Ô hỏng ở góc trên trái chỉ có thể là F:
+# phía trên và bên trái là mép bảng nên hai hướng đó phải tắt.
+possible = set(shapes)
+for direction in (UP, LEFT):
+    possible = {name for name in possible
+                if not (shapes[name] & direction)}
+print(possible)   # {'F'}`,
+				Explanation: "Mỗi hình dạng được biểu diễn bằng một cặp hướng. Ô hỏng ở góc trên trái không thể nối lên trên hoặc sang trái vì đó là mép bảng, nên chỉ hình không dùng hai hướng này còn lại; kết quả là F.",
+			},
+			{
+				Code: `base = {"|": 2, "-": 3, "F": 5, "7": 7, "L": 11, "J": 13}
+board = ["F-7", "|#|", "L-J"]
+total = 0
+for row, line in enumerate(board):
+    for col, tile in enumerate(line):
+        if tile in base:
+            factor = 1 + row + 1000 * col
+            total += base[tile] * factor
+print(total)   # 50104`,
+				Explanation: "Mỗi ô có đường dẫn được nhân với hệ số vị trí 1 + hàng + 1000 × cột. Ô F ở góc trên trái có hệ số 1 nên tốn 5 micro giây; ô J ở góc dưới phải có hệ số 1 + 2 + 2000 = 2003 nên tốn 13 × 2003 = 26039 micro giây. Cộng tất cả các ô có đường dẫn và bỏ qua vật cản # được 50104 micro giây.",
+			},
+			{
+				Code: `UP, RIGHT, DOWN, LEFT = 1, 2, 4, 8
+shapes = {
+    "|": UP | DOWN, "-": LEFT | RIGHT,
+    "F": RIGHT | DOWN, "7": LEFT | DOWN,
+    "L": UP | RIGHT, "J": UP | LEFT,
+}
+steps = {UP: (-1, 0), DOWN: (1, 0), LEFT: (0, -1), RIGHT: (0, 1)}
+
+def single_loop(chosen):
+    graph = {cell: [] for cell in chosen}
+    for (row, col), shape in chosen.items():
+        for direction, (dr, dc) in steps.items():
+            if shapes[shape] & direction:
+                other = (row + dr, col + dc)
+                if other not in chosen:
+                    return False
+                graph[(row, col)].append(other)
+    if any(len(edges) != 2 for edges in graph.values()):
+        return False
+    seen, stack = set(), [next(iter(graph))]
+    while stack:
+        cell = stack.pop()
+        if cell not in seen:
+            seen.add(cell)
+            stack.extend(graph[cell])
+    return len(seen) == len(graph)
+
+chosen = {(0, 0): "F", (0, 1): "7", (1, 0): "L", (1, 1): "J"}
+print(single_loop(chosen))   # True`,
+				Explanation: "Mỗi cạnh nối hai ô kề nhau được thêm vào đồ thị. Một vòng kín hợp lệ khi mọi ô có đúng hai cạnh và cả đồ thị liên thông; với bốn ô xếp thành hình vuông, F, 7, L, J tạo thành một vòng kín nên hàm trả về True.",
 			},
 		}
 	default:
