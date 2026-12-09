@@ -7,9 +7,9 @@
 
 ## Active
 
-- Status: done, awaiting commit
+- Status: idle
 - Last task: Added the Day 9 solver and raced both parts (both correct)
-- Commit: pending
+- Commit: ce608af (Day 9 solver and race)
 
 ## Goal
 
@@ -117,32 +117,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   `--run` invokes `opencode run "./aoc submit <day>"`; `--wait` repeats at
   12:00 local time. Errors stay generic and command output is discarded, so
   cookies, response bodies and filesystem paths never reach the terminal.
-- Added `aoc explain <n>`: validates days 1-25, reuses the cached or freshly
-  fetched puzzle and the Day 1-7 solver context, writes an owner-only
-  Vietnamese page served at /day/<n>, and keeps the macOS-terminal index
-  listing every day while linking only generated pages. Errors stay generic,
-  and generated files are mode 0600.
-- Reworked `aoc explain <n>` into four Vietnamese sections: story summary,
-  problem statement, solution approach, and concrete examples grounded in the
-  Day 1-7 solvers, with a clear fallback for days without a solver. The page no
-  longer embeds the original English puzzle text.
-- Changed the explain concrete examples to Go code snippets paired with
-  Vietnamese explanations of how each snippet works, removed the "Bốn phần..."
-  intro line, and removed the raw puzzle section so the page shows only the four
-  plain-Vietnamese sections. Days without a solver show a clear fallback note.
-  Updated the index UI, tests, docs and hub generator to match.
-- Replaced jargon in the explain pages with everyday Vietnamese, including
-  describing equal counts as choosing the smaller ID when two IDs appear the
-  same number of times, and updated the tests, docs and hub generator so the
-  "Đề bài gốc" section stays absent.
-- Updated the explain pages to use Apple system UI and monospace font stacks
-  with full Vietnamese diacritics support in the macOS terminal dark theme, and
-  replaced the Go examples with readable Python snippets paired with plain
-  Vietnamese explanations for days 1-7; days without a solver keep the clear
-  fallback note. Updated the index UI, tests, docs and hub generator to match.
-- Applied the same Apple system UI and monospace font smoothing to the index
-  page and added a served-index regression test for the font stacks and Python
-  wording.
+- Added `aoc explain <n>` and refined it into four plain-Vietnamese sections
+  (story, problem, approach, Python code examples) with Apple system UI and
+  monospace fonts, no raw puzzle text, everyday wording, an owner-only page at
+  /day/<n>, and index links only for generated days; later days show a clear
+  fallback. Index font stacks and Python wording are covered by a test.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
