@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Added the Day 9 solver and raced both parts (both correct)
-- Commit: ce608af (Day 9 solver and race)
+- Last task: Added the Day 9 explain page with plain-Vietnamese content and three Python examples
+- Commit: 454ba5d (Day 9 explain page)
 
 ## Goal
 
@@ -30,6 +30,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Recent memory
 
+- Added `aoc explain 9`: the page tells the ice-cream-parlor story, explains the
+  tile and position-weighted print-time rules, walks through five approach
+  steps, and pairs Python examples for corner forcing, print time and closed
+  loop validation with plain Vietnamese explanations. The generated page is
+  served at /day/9 and the index links it.
 - Added `aoc solve 9`: each tile is a two-direction trace, so the solver keeps
   the six possible pairs per cell and removes any pair whose edge a neighbor
   cannot share, treating obstructions and the board edge as blockers. Part One
@@ -257,7 +262,7 @@ Constraints: <limits, or none>
   picking the smaller ID when two IDs appear the same number of times. It uses
   Apple system UI and monospace font stacks with full Vietnamese diacritics
   support, plus readable Python code snippets with plain Vietnamese
-  explanations for days 1-8 and a clear fallback for later days. The index
+  explanations for days 1-9 and a clear fallback for later days. The index
   scans that directory on each request, lists all 25 days, and turns only
   generated days into links. The page stays read-only: no dispatch, no cookie
   or path in the page or errors. Creating a new explained day page includes
