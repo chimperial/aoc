@@ -163,6 +163,19 @@ Files: main.go, main_test.go, AGENTS.md, docs/loop-state.md, docs/race-playbook.
 Constraints: stdlib-only Go 1.22, no secrets or paths in output, submit before tests and docs.
 ```
 
+## Day 9 lessons
+
+- Part One was pure edge consistency: each trace joins two neighbors, so a
+  direction is impossible when the facing tile cannot join back.
+- Part Two added the single-loop rule. Local consistency still left thousands
+  of choices, so a plain max-flow 2-factor was not enough; branching on the
+  most constrained cell and rejecting any forced cycle that did not cover the
+  whole board found the unique loop quickly.
+- The Python prototype proved both examples first. The Go version then ran the
+  140x140 input in about eight seconds, fast enough for the race submission.
+- The puzzle page was refreshed once after Part One, and the rerun reused the
+  saved race state to submit Part Two only.
+
 ## Day 8 lessons
 
 - Part One was a direct seed extension; Part Two added 100000000000000 to the

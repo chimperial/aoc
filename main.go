@@ -15,6 +15,7 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"math/bits"
 	"net"
 	"net/http"
 	"net/url"
@@ -1186,6 +1187,11 @@ type day8Solution struct {
 	PartTwo string
 }
 
+type day9Solution struct {
+	PartOne int64
+	PartTwo int64
+}
+
 // day7Point is a location scaled by two, so offset and halfway instructions
 // stay exact integers even when a midpoint lands on a half coordinate.
 type day7Point struct {
@@ -1293,7 +1299,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
 		os.Exit(2)
 	}
 
@@ -1378,6 +1384,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day8Summary(solution, cached))
+	case 9:
+		solution, err := solveDay9(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day9Summary(solution, cached))
 	}
 }
 
@@ -1487,6 +1500,19 @@ func day8Summary(solution day8Solution, cached bool) string {
 	fmt.Fprintf(&out, "part one password: %s\n", solution.PartOne)
 	if solution.PartTwo != "" {
 		fmt.Fprintf(&out, "part two password: %s\n", solution.PartTwo)
+	}
+	return out.String()
+}
+
+func day9Summary(solution day9Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 9 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one microseconds: %d\n", solution.PartOne)
+	if solution.PartTwo != 0 {
+		fmt.Fprintf(&out, "part two microseconds: %d\n", solution.PartTwo)
 	}
 	return out.String()
 }
@@ -2695,6 +2721,368 @@ func day8StepFor(seed string, position int64) (int64, error) {
 	return n, nil
 }
 
+// Day 9 direction bits, in clockwise order from up. Opposite directions are
+// two steps apart, so (direction+2)%4 flips a direction.
+const (
+	day9Up byte = 1 << iota
+	day9Right
+	day9Down
+	day9Left
+)
+
+var (
+	day9Dr = [4]int{-1, 0, 1, 0}
+	day9Dc = [4]int{0, 1, 0, -1}
+
+	// day9PairMasks enumerates the six possible two-direction traces. The
+	// order is L, |, J, F, -, 7 and matches the shape and time tables.
+	day9PairMasks = [6]byte{
+		day9Up | day9Right,
+		day9Up | day9Down,
+		day9Up | day9Left,
+		day9Right | day9Down,
+		day9Right | day9Left,
+		day9Down | day9Left,
+	}
+	day9PairShapes = [6]byte{'L', '|', 'J', 'F', '-', '7'}
+	day9PairBase   = [6]int64{11, 2, 13, 5, 3, 7}
+
+	// day9DirPairs lists which candidate pairs use each direction.
+	day9DirPairs = func() [4]uint8 {
+		var table [4]uint8
+		for pair, mask := range day9PairMasks {
+			for direction := 0; direction < 4; direction++ {
+				if mask&(1<<uint(direction)) != 0 {
+					table[direction] |= 1 << uint(pair)
+				}
+			}
+		}
+		return table
+	}()
+
+	// day9ShapePair maps a printed trace to its candidate pair index.
+	day9ShapePair = func() map[byte]int {
+		shapes := make(map[byte]int, len(day9PairShapes))
+		for pair, shape := range day9PairShapes {
+			shapes[shape] = pair
+		}
+		return shapes
+	}()
+)
+
+// day9Solver keeps one node's candidate pairs as a six-bit mask per cell.
+// Bit i means day9PairMasks[i] is still possible.
+type day9Solver struct {
+	height   int
+	width    int
+	trace    []bool
+	neighbor [][4]int
+	cells    []int
+	total    int
+	parent   []int
+	size     []int
+	queue    []int
+	inQueue  []bool
+	nodes    int
+}
+
+func newDay9Solver(grid [][]byte) *day9Solver {
+	height := len(grid)
+	width := len(grid[0])
+	solver := &day9Solver{
+		height:   height,
+		width:    width,
+		trace:    make([]bool, height*width),
+		neighbor: make([][4]int, height*width),
+	}
+	for row := 0; row < height; row++ {
+		for col := 0; col < width; col++ {
+			id := row*width + col
+			if grid[row][col] == '#' {
+				continue
+			}
+			solver.trace[id] = true
+			solver.cells = append(solver.cells, id)
+			for direction := 0; direction < 4; direction++ {
+				neighborRow := row + day9Dr[direction]
+				neighborCol := col + day9Dc[direction]
+				neighbor := -1
+				if neighborRow >= 0 && neighborRow < height && neighborCol >= 0 && neighborCol < width && grid[neighborRow][neighborCol] != '#' {
+					neighbor = neighborRow*width + neighborCol
+				}
+				solver.neighbor[id][direction] = neighbor
+			}
+		}
+	}
+	solver.total = len(solver.cells)
+	solver.parent = make([]int, height*width)
+	solver.size = make([]int, height*width)
+	solver.inQueue = make([]bool, height*width)
+	return solver
+}
+
+// initialCandidates keeps only pairs whose two directions have a trace
+// neighbor, and pins every already-printed trace to its known pair.
+func (s *day9Solver) initialCandidates(grid [][]byte) ([]uint8, error) {
+	candidates := make([]uint8, len(s.trace))
+	for _, id := range s.cells {
+		valid := 0
+		for direction := 0; direction < 4; direction++ {
+			if s.neighbor[id][direction] >= 0 {
+				valid |= 1 << uint(direction)
+			}
+		}
+		var allowed uint8
+		for pair, mask := range day9PairMasks {
+			if int(mask)&^valid == 0 {
+				allowed |= 1 << uint(pair)
+			}
+		}
+		row, col := id/s.width, id%s.width
+		tile := grid[row][col]
+		if tile == '.' {
+			candidates[id] = allowed
+			continue
+		}
+		pair, ok := day9ShapePair[tile]
+		if !ok || allowed&(1<<uint(pair)) == 0 {
+			return nil, errors.New("day 9 input has an invalid trace")
+		}
+		candidates[id] = 1 << uint(pair)
+	}
+	return candidates, nil
+}
+
+// solveDay9 repairs the traces by removing any shape whose edge a neighbor
+// cannot share. Part One sums the print time of every forced trace. Part Two
+// then searches the remaining choices for the single closed loop.
+func solveDay9(text string) (day9Solution, error) {
+	grid, err := parseDay9Grid(text)
+	if err != nil {
+		return day9Solution{}, err
+	}
+	solver := newDay9Solver(grid)
+	if solver.total == 0 {
+		return day9Solution{}, errors.New("day 9 input has no traces")
+	}
+	candidates, err := solver.initialCandidates(grid)
+	if err != nil {
+		return day9Solution{}, err
+	}
+	if !solver.propagate(candidates, false) {
+		return day9Solution{}, errors.New("day 9 board cannot be repaired")
+	}
+	partOne := solver.printTime(candidates)
+
+	loop := append([]uint8(nil), candidates...)
+	if !solver.search(loop) {
+		return day9Solution{}, errors.New("day 9 board cannot be repaired into a single loop")
+	}
+	return day9Solution{PartOne: partOne, PartTwo: solver.printTime(loop)}, nil
+}
+
+// parseDay9Grid reads the rectangular board and rejects unknown tiles.
+func parseDay9Grid(text string) ([][]byte, error) {
+	lines := strings.Split(text, "\n")
+	grid := make([][]byte, 0, len(lines))
+	width := 0
+	for _, line := range lines {
+		line = strings.TrimSuffix(line, "\r")
+		if line == "" {
+			continue
+		}
+		if width == 0 {
+			width = len(line)
+		}
+		if len(line) != width {
+			return nil, errors.New("day 9 input must be a rectangular board")
+		}
+		row := make([]byte, width)
+		for col := 0; col < width; col++ {
+			switch tile := line[col]; tile {
+			case '#', '.':
+				row[col] = tile
+			default:
+				if _, ok := day9ShapePair[tile]; !ok {
+					return nil, errors.New("day 9 input has an unknown tile")
+				}
+				row[col] = tile
+			}
+		}
+		grid = append(grid, row)
+	}
+	if len(grid) == 0 || width == 0 {
+		return nil, errors.New("day 9 input must not be empty")
+	}
+	return grid, nil
+}
+
+// printTime adds the print time of every trace whose pair is already forced.
+func (s *day9Solver) printTime(candidates []uint8) int64 {
+	var total int64
+	for _, id := range s.cells {
+		value := candidates[id]
+		if bits.OnesCount8(value) != 1 {
+			continue
+		}
+		pair := bits.TrailingZeros8(value)
+		row, col := id/s.width, id%s.width
+		total += day9PairBase[pair] * int64(1+row+1000*col)
+	}
+	return total
+}
+
+// propagate runs arc consistency over the shared edges. When checkLoop is set,
+// it also rejects any forced cycle that would not include every trace.
+func (s *day9Solver) propagate(candidates []uint8, checkLoop bool) bool {
+	s.queue = s.queue[:0]
+	for id := range s.trace {
+		if s.trace[id] {
+			s.queue = append(s.queue, id)
+			s.inQueue[id] = true
+		} else {
+			s.inQueue[id] = false
+		}
+	}
+	for head := 0; head < len(s.queue); head++ {
+		cell := s.queue[head]
+		s.inQueue[cell] = false
+		current := candidates[cell]
+		for direction := 0; direction < 4; direction++ {
+			neighbor := s.neighbor[cell][direction]
+			if neighbor < 0 {
+				continue
+			}
+			pairBits := day9DirPairs[direction]
+			oppositeBits := day9DirPairs[(direction+2)%4]
+			have := candidates[neighbor]
+			selfTrue := current&pairBits != 0
+			selfFalse := current&^pairBits != 0
+			neighborTrue := have&oppositeBits != 0
+			neighborFalse := have&^oppositeBits != 0
+			canTrue := selfTrue && neighborTrue
+			canFalse := selfFalse && neighborFalse
+			if !canTrue && !canFalse {
+				return false
+			}
+			if canTrue && canFalse {
+				continue
+			}
+			var next uint8
+			if canTrue {
+				next = current & pairBits
+			} else {
+				next = current &^ pairBits
+			}
+			if next == 0 {
+				return false
+			}
+			if next != current {
+				candidates[cell] = next
+				current = next
+				for other := 0; other < 4; other++ {
+					if friend := s.neighbor[cell][other]; friend >= 0 && !s.inQueue[friend] {
+						s.inQueue[friend] = true
+						s.queue = append(s.queue, friend)
+					}
+				}
+				if !s.inQueue[cell] {
+					s.inQueue[cell] = true
+					s.queue = append(s.queue, cell)
+				}
+			}
+		}
+	}
+	if checkLoop {
+		return s.checkForcedLoop(candidates)
+	}
+	return true
+}
+
+// checkForcedLoop unions every edge that all remaining shapes still contain.
+// A closed forced cycle is only allowed when it covers the whole board.
+func (s *day9Solver) checkForcedLoop(candidates []uint8) bool {
+	for id := range s.parent {
+		s.parent[id] = id
+		s.size[id] = 1
+	}
+	for _, id := range s.cells {
+		common := uint8(15)
+		for value := candidates[id]; value != 0; value &= value - 1 {
+			common &= day9PairMasks[bits.TrailingZeros8(value)]
+		}
+		if common&day9Up != 0 && !s.unionForced(id, s.neighbor[id][0]) {
+			return false
+		}
+		if common&day9Left != 0 && !s.unionForced(id, s.neighbor[id][3]) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *day9Solver) find(id int) int {
+	for s.parent[id] != id {
+		s.parent[id] = s.parent[s.parent[id]]
+		id = s.parent[id]
+	}
+	return id
+}
+
+// unionForced adds one forced edge. A cycle is valid only when it already
+// contains every trace cell.
+func (s *day9Solver) unionForced(first, second int) bool {
+	if second < 0 {
+		return false
+	}
+	firstRoot := s.find(first)
+	secondRoot := s.find(second)
+	if firstRoot == secondRoot {
+		return s.size[firstRoot] == s.total
+	}
+	if s.size[firstRoot] < s.size[secondRoot] {
+		firstRoot, secondRoot = secondRoot, firstRoot
+	}
+	s.parent[secondRoot] = firstRoot
+	s.size[firstRoot] += s.size[secondRoot]
+	return true
+}
+
+// search branches on the cell with the fewest remaining pairs until every
+// trace is forced and the forced edges form one closed loop.
+func (s *day9Solver) search(candidates []uint8) bool {
+	s.nodes++
+	if !s.propagate(candidates, true) {
+		return false
+	}
+	best := -1
+	bestCount := 7
+	for _, id := range s.cells {
+		count := bits.OnesCount8(candidates[id])
+		if count > 1 && count < bestCount {
+			best = id
+			bestCount = count
+			if count == 2 {
+				break
+			}
+		}
+	}
+	if best < 0 {
+		return true
+	}
+	snapshot := append([]uint8(nil), candidates...)
+	for value := candidates[best]; value != 0; value &= value - 1 {
+		pair := value & -value
+		copy(candidates, snapshot)
+		candidates[best] = pair
+		if s.search(candidates) {
+			return true
+		}
+	}
+	copy(candidates, snapshot)
+	return false
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -2855,13 +3243,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 8
+	return day >= 1 && day <= 9
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -2885,7 +3273,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
 		os.Exit(2)
 	}
 
@@ -3009,6 +3397,16 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 		answers := []dayAnswer{{Level: 1, Value: solution.PartOne}}
 		if solution.PartTwo != "" {
 			answers = append(answers, dayAnswer{Level: 2, Value: solution.PartTwo})
+		}
+		return answers, nil
+	case 9:
+		solution, err := solveDay9(input)
+		if err != nil {
+			return nil, err
+		}
+		answers := []dayAnswer{{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)}}
+		if solution.PartTwo != 0 {
+			answers = append(answers, dayAnswer{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)})
 		}
 		return answers, nil
 	default:
@@ -3517,7 +3915,7 @@ func writeRaceState(statePath string, state raceState) error {
 func printRaceUsage() {
 	fmt.Println("usage: aoc race <n> [--refresh]")
 	fmt.Println("Fast-tracks Advent of Code 2026 day <n> (1-25): the first run submits part one and prints done, later runs submit part two.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers.")
 	fmt.Println("Race progress is kept in an owner-only per-day state file; no cookie, response body or path is printed.")
 }
 
@@ -3541,7 +3939,7 @@ func runRace(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
 		os.Exit(2)
 	}
 
@@ -3578,7 +3976,7 @@ func runRaceOnce(ctx context.Context, opts raceOptions, out io.Writer) error {
 		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
 	}
 	if !dayHasSolver(opts.Day) {
-		return errors.New("only days 1, 2, 3, 4, 5, 6, 7 and 8 have solvers")
+		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
 	}
 	if strings.TrimSpace(opts.StatePath) == "" {
 		return errors.New("race state path is empty")

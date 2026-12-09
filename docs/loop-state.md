@@ -7,9 +7,9 @@
 
 ## Active
 
-- Status: idle
-- Last task: Revised Day 8 Vietnamese explanation copy (done)
-- Commit: 2a0ae36 (Day 8 explanation copy)
+- Status: done, awaiting commit
+- Last task: Added the Day 9 solver and raced both parts (both correct)
+- Commit: pending
 
 ## Goal
 
@@ -30,6 +30,16 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Recent memory
 
+- Added `aoc solve 9`: each tile is a two-direction trace, so the solver keeps
+  the six possible pairs per cell and removes any pair whose edge a neighbor
+  cannot share, treating obstructions and the board edge as blockers. Part One
+  sums every forced trace's base print time times its position factor.
+- Extended the Day 9 solver with Part Two: the repaired board must be one
+  closed loop, so the solver searches the remaining pair choices, rejects any
+  forced cycle that does not cover every trace, and sums the fully repaired
+  board. Both race submissions were accepted; the focused tests cover the two
+  puzzle examples and the larger board, invalid input, the summary and the
+  two answer levels.
 - Scaffolded by gbase create.
 - Added `aoc leaderboard`: reads `AOC_SESSION` or an owner-only session file,
   sends a clear User-Agent, caches the JSON for 15 minutes, prints a ranked
@@ -247,6 +257,13 @@ Constraints: <limits, or none>
   that position and mapping it back to the mirrored source index in the earlier
   string. Part One uses the given start; Part Two adds 100000000000000, so the
   solver never materializes the enormous string.
+- The day 9 solver pins every printed trace to its two directions and keeps the
+  six possible pairs for each damaged trace. Arc consistency removes a pair
+  when the facing neighbor cannot share that edge, with obstructions and the
+  board edge forcing the edge off; Part One sums the forced shapes' base print
+  times times `1 + row + 1000*col`. Part Two searches the remaining choices for
+  one closed loop, unions forced edges, and rejects a forced cycle unless it
+  already covers every trace.
 - The daily timer starts at day 8, treats each day as available from its
   midnight Eastern unlock, advances one day at a time from the owner-only state
   file, and never retries a failed day on the same local date. `--wait` checks
@@ -299,8 +316,8 @@ Constraints: <limits, or none>
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
   day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
-  One/Two, day 7 Parts One/Two or day 8 Parts One/Two -> main.go (`input` and
-  `solve` commands)
+  One/Two, day 7 Parts One/Two, day 8 Parts One/Two or day 9 Parts One/Two ->
+  main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Fast-track the next part per day, with `done` after Part One and owner-only state -> main.go (`race` command)
 - Check day 8+ availability and run the daily 12:00 OpenCode timer -> main.go (`daily` command)

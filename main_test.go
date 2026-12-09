@@ -2409,6 +2409,78 @@ func TestDay8SummaryHeader(t *testing.T) {
 	}
 }
 
+const day9ExampleInput = `...#..
+......
+F...F.
+L..7..
+......
+...#..`
+
+func TestSolveDay9Example(t *testing.T) {
+	solution, err := solveDay9(day9ExampleInput)
+	if err != nil {
+		t.Fatalf("day 9 solve failed: %v", err)
+	}
+	if solution.PartOne != 290521 {
+		t.Fatalf("part one microseconds = %d, want 290521", solution.PartOne)
+	}
+	if solution.PartTwo != 662985 {
+		t.Fatalf("part two microseconds = %d, want 662985", solution.PartTwo)
+	}
+}
+
+func TestSolveDay9LargerExample(t *testing.T) {
+	input := `..........
+.|.F..|...
+..|....-..
+...L.F-..J
+L...#...-.
+.....-...|
+..7#L..|..
+|.........
+..||..-.-.
+..........`
+	solution, err := solveDay9(input)
+	if err != nil {
+		t.Fatalf("day 9 larger solve failed: %v", err)
+	}
+	if solution.PartOne != 1853455 {
+		t.Fatalf("part one microseconds = %d, want 1853455", solution.PartOne)
+	}
+	if solution.PartTwo != 2663193 {
+		t.Fatalf("part two microseconds = %d, want 2663193", solution.PartTwo)
+	}
+}
+
+func TestSolveDay9RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"...",
+		"##\n##",
+		"...#\n...\n...#",
+		"F-7\n|X|\nL-J",
+	} {
+		if _, err := solveDay9(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay9SummaryHeader(t *testing.T) {
+	out := day9Summary(day9Solution{PartOne: 290521, PartTwo: 662985}, false)
+	for _, want := range []string{"day 9 solution", "part one microseconds: 290521", "part two microseconds: 662985"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 9 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day9Summary(day9Solution{PartOne: 290521, PartTwo: 662985}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 9 summary missing cache marker:\n%s", cachedOut)
+	}
+	if partial := day9Summary(day9Solution{PartOne: 290521}, false); strings.Contains(partial, "part two") {
+		t.Fatalf("day 9 summary without part two should omit it:\n%s", partial)
+	}
+}
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
@@ -2721,8 +2793,16 @@ func TestSolveDayAnswersParts(t *testing.T) {
 		t.Fatalf("day 8 answers = %v, want both passwords", day8)
 	}
 
-	if _, err := solveDayAnswers(9, "anything"); err == nil {
-		t.Fatal("day 9 has no solver and should fail")
+	day9, err := solveDayAnswers(9, day9ExampleInput)
+	if err != nil {
+		t.Fatalf("day 9 answers failed: %v", err)
+	}
+	if len(day9) != 2 || day9[0].Level != 1 || day9[0].Value != "290521" || day9[1].Level != 2 || day9[1].Value != "662985" {
+		t.Fatalf("day 9 answers = %v, want both print times", day9)
+	}
+
+	if _, err := solveDayAnswers(15, "anything"); err == nil {
+		t.Fatal("day 15 has no solver and should fail")
 	}
 }
 
