@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Added the Day 9 explain page with plain-Vietnamese content and three Python examples
-- Commit: 454ba5d (Day 9 explain page)
+- Last task: Generated the Day 7 explain page and pinned its Vietnamese copy with a test
+- Commit: e869098 (Day 7 explain copy test)
 
 ## Goal
 
@@ -30,6 +30,11 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Recent memory
 
+- Generated `aoc explain 7`: the page tells the treasure-map story, explains the
+  absolute, relative and halfway location rules, walks through three approach
+  steps, and pairs Python examples for a straightforward position table and
+  doubled coordinates with plain Vietnamese explanations. The generated page is
+  served at /day/7 and the index links it; a test pins the exact copy.
 - Added `aoc explain 9`: the page tells the ice-cream-parlor story, explains the
   tile and position-weighted print-time rules, walks through five approach
   steps, and pairs Python examples for corner forcing, print time and closed
