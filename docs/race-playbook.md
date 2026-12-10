@@ -163,6 +163,22 @@ Files: main.go, main_test.go, AGENTS.md, docs/loop-state.md, docs/race-playbook.
 Constraints: stdlib-only Go 1.22, no secrets or paths in output, submit before tests and docs.
 ```
 
+## Day 10 lessons
+
+- Part One was a per-region minimum-cost assignment: breadth-first distance
+  from every robot to every shelter, then the Hungarian algorithm. In the
+  puzzle input each robot could reach exactly one shelter, so the assignment
+  was forced, but the general solver stays correct and cheap.
+- Part Two switched to broadcast mode, where one direction moves every robot
+  and a blocked robot stays put. Each robot became a small deterministic
+  automaton over its own corridor; because the corridors never overlap, the
+  joint position is enough state.
+- A* over the joint state with the slowest robot's remaining distance as the
+  heuristic solved every region in well under a second. The Python prototype
+  matched all three example totals (21, 16 and 34) before the Go port.
+- Both parts were accepted on their first race run; the day page had to be
+  refreshed after Part One to reveal broadcast mode.
+
 ## Day 9 lessons
 
 - Part One was pure edge consistency: each trace joins two neighbors, so a

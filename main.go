@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"container/heap"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -227,7 +228,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc race <n> [--refresh]")
 	fmt.Println("       aoc daily [--run] [--wait]")
@@ -1251,9 +1252,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates) or day 8 (generated password).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates), day 8 (generated password) or day 9 (repaired trace shapes) and day 10 (robot shelter assignments).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1299,7 +1300,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
 		os.Exit(2)
 	}
 
@@ -1391,6 +1392,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day9Summary(solution, cached))
+	case 10:
+		solution, err := solveDay10(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day10Summary(solution, cached))
 	}
 }
 
@@ -1513,6 +1521,19 @@ func day9Summary(solution day9Solution, cached bool) string {
 	fmt.Fprintf(&out, "part one microseconds: %d\n", solution.PartOne)
 	if solution.PartTwo != 0 {
 		fmt.Fprintf(&out, "part two microseconds: %d\n", solution.PartTwo)
+	}
+	return out.String()
+}
+
+func day10Summary(solution day10Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 10 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one instructions: %d\n", solution.PartOne)
+	if solution.PartTwo != 0 {
+		fmt.Fprintf(&out, "part two instructions: %d\n", solution.PartTwo)
 	}
 	return out.String()
 }
@@ -3083,6 +3104,470 @@ func (s *day9Solver) search(candidates []uint8) bool {
 	return false
 }
 
+// day10Solution holds the robot-harvesting answers. Both parts report the
+// product of the instructions needed by each region.
+type day10Solution struct {
+	PartOne int64
+	PartTwo int64
+}
+
+// day10Point is one map cell. Robot and shelter positions share it.
+type day10Point struct {
+	Row int
+	Col int
+}
+
+// day10Region is one robot map with its robots and shelters.
+type day10Region struct {
+	Grid     [][]byte
+	Robots   []day10Point
+	Shelters []day10Point
+}
+
+// day10Unreachable stands in for a shelter a robot cannot walk to. Real
+// distances stay far below it, so a finished assignment never uses it.
+const day10Unreachable = 1 << 20
+
+// parseDay10Regions splits the input into maps separated by blank lines and
+// rejects tiles or robot counts the puzzle does not allow.
+func parseDay10Regions(text string) ([]day10Region, error) {
+	var regions []day10Region
+	var block []string
+	appendBlock := func() error {
+		if len(block) == 0 {
+			return nil
+		}
+		width := len(block[0])
+		grid := make([][]byte, len(block))
+		var robots, shelters []day10Point
+		for row, line := range block {
+			if len(line) != width {
+				return errors.New("day 10 region is not rectangular")
+			}
+			grid[row] = []byte(line)
+			for col := 0; col < width; col++ {
+				switch line[col] {
+				case '@':
+					robots = append(robots, day10Point{Row: row, Col: col})
+				case 'S':
+					shelters = append(shelters, day10Point{Row: row, Col: col})
+				case '.', '#':
+				default:
+					return errors.New("day 10 region has an unknown tile")
+				}
+			}
+		}
+		if len(robots) == 0 {
+			return errors.New("day 10 region has no robots")
+		}
+		if len(robots) != len(shelters) {
+			return errors.New("day 10 region has a different number of robots and shelters")
+		}
+		regions = append(regions, day10Region{Grid: grid, Robots: robots, Shelters: shelters})
+		block = nil
+		return nil
+	}
+	for _, raw := range strings.Split(text, "\n") {
+		line := strings.TrimRight(raw, "\r")
+		if strings.TrimSpace(line) == "" {
+			if err := appendBlock(); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		block = append(block, line)
+	}
+	if err := appendBlock(); err != nil {
+		return nil, err
+	}
+	if len(regions) == 0 {
+		return nil, errors.New("no day 10 regions")
+	}
+	return regions, nil
+}
+
+// day10Distances runs a breadth-first search from one position. Robots walk
+// over paths and shelters but never onto crystals, and a shelter is a target,
+// not a doorway, so it is treated like any other open tile.
+func day10Distances(region day10Region, from day10Point) [][]int {
+	height := len(region.Grid)
+	width := len(region.Grid[0])
+	dist := make([][]int, height)
+	for row := range dist {
+		dist[row] = make([]int, width)
+		for col := range dist[row] {
+			dist[row][col] = -1
+		}
+	}
+	dist[from.Row][from.Col] = 0
+	queue := []day10Point{from}
+	for head := 0; head < len(queue); head++ {
+		point := queue[head]
+		for _, delta := range [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+			row := point.Row + delta[0]
+			col := point.Col + delta[1]
+			if row < 0 || row >= height || col < 0 || col >= width {
+				continue
+			}
+			if region.Grid[row][col] == '#' || dist[row][col] >= 0 {
+				continue
+			}
+			dist[row][col] = dist[point.Row][point.Col] + 1
+			queue = append(queue, day10Point{Row: row, Col: col})
+		}
+	}
+	return dist
+}
+
+// day10MinimumInstructions picks one distinct shelter per robot and minimises
+// the summed walking distance. The Hungarian algorithm runs in cubic time,
+// which is tiny for these maps, and the unreachable marker keeps impossible
+// pairs out of the winning assignment.
+func day10MinimumInstructions(region day10Region) (int64, error) {
+	count := len(region.Robots)
+	cost := make([][]int, count)
+	for robot, position := range region.Robots {
+		dist := day10Distances(region, position)
+		cost[robot] = make([]int, count)
+		for shelter, target := range region.Shelters {
+			distance := dist[target.Row][target.Col]
+			if distance < 0 {
+				distance = day10Unreachable
+			}
+			cost[robot][shelter] = distance
+		}
+	}
+	total := day10Assign(cost)
+	if total >= day10Unreachable {
+		return 0, errors.New("day 10 region has no way to shelter every robot")
+	}
+	return int64(total), nil
+}
+
+// day10Assign returns the minimum total cost of a perfect matching in a square
+// cost matrix, using the shortest augmenting path form of the Hungarian
+// algorithm with potentials.
+func day10Assign(cost [][]int) int {
+	count := len(cost)
+	if count == 0 {
+		return 0
+	}
+	const inf = 1 << 30
+	rowPotential := make([]int, count+1)
+	colPotential := make([]int, count+1)
+	match := make([]int, count+1)
+	previous := make([]int, count+1)
+	for row := 1; row <= count; row++ {
+		match[0] = row
+		column := 0
+		minValue := make([]int, count+1)
+		used := make([]bool, count+1)
+		for index := range minValue {
+			minValue[index] = inf
+		}
+		for {
+			used[column] = true
+			current := match[column]
+			delta := inf
+			next := 0
+			for candidate := 1; candidate <= count; candidate++ {
+				if used[candidate] {
+					continue
+				}
+				reduced := cost[current-1][candidate-1] - rowPotential[current] - colPotential[candidate]
+				if reduced < minValue[candidate] {
+					minValue[candidate] = reduced
+					previous[candidate] = column
+				}
+				if minValue[candidate] < delta {
+					delta = minValue[candidate]
+					next = candidate
+				}
+			}
+			for candidate := 0; candidate <= count; candidate++ {
+				if used[candidate] {
+					rowPotential[match[candidate]] += delta
+					colPotential[candidate] -= delta
+				} else {
+					minValue[candidate] -= delta
+				}
+			}
+			column = next
+			if match[column] == 0 {
+				break
+			}
+		}
+		for {
+			next := previous[column]
+			match[column] = match[next]
+			column = next
+			if column == 0 {
+				break
+			}
+		}
+	}
+	return -colPotential[0]
+}
+
+// day10Automaton is one robot's reachable corridor. A broadcast instruction
+// moves every robot at once, so each robot is a small deterministic automaton
+// over the four directions.
+type day10Automaton struct {
+	transitions [4][]int
+	goal        []bool
+	toGoal      []int
+	states      int
+}
+
+// day10Deltas lists the four broadcast instructions: up, down, left, right.
+var day10Deltas = [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}}
+
+// day10RobotAutomaton indexes every cell one robot can reach and records where
+// a step in each direction leads. A blocked step leaves the robot in place.
+func day10RobotAutomaton(grid [][]byte, start day10Point) (day10Automaton, []day10Point) {
+	height := len(grid)
+	width := len(grid[0])
+	index := make([]int, height*width)
+	for position := range index {
+		index[position] = -1
+	}
+	cells := []day10Point{start}
+	index[start.Row*width+start.Col] = 0
+	for head := 0; head < len(cells); head++ {
+		point := cells[head]
+		for _, delta := range day10Deltas {
+			row := point.Row + delta[0]
+			col := point.Col + delta[1]
+			if row < 0 || row >= height || col < 0 || col >= width || grid[row][col] == '#' {
+				continue
+			}
+			id := row*width + col
+			if index[id] >= 0 {
+				continue
+			}
+			index[id] = len(cells)
+			cells = append(cells, day10Point{Row: row, Col: col})
+		}
+	}
+	automaton := day10Automaton{states: len(cells)}
+	for direction := 0; direction < 4; direction++ {
+		automaton.transitions[direction] = make([]int, len(cells))
+	}
+	for state, point := range cells {
+		for direction, delta := range day10Deltas {
+			row := point.Row + delta[0]
+			col := point.Col + delta[1]
+			next := state
+			if row >= 0 && row < height && col >= 0 && col < width && grid[row][col] != '#' {
+				next = index[row*width+col]
+			}
+			automaton.transitions[direction][state] = next
+		}
+	}
+	return automaton, cells
+}
+
+// finish marks the shelter states and measures how many broadcast instructions
+// each state still needs, walking the edges backwards from every shelter.
+func (a *day10Automaton) finish(goals []int) error {
+	a.goal = make([]bool, a.states)
+	a.toGoal = make([]int, a.states)
+	for state := range a.toGoal {
+		a.toGoal[state] = -1
+	}
+	predecessors := make([][]int, a.states)
+	for direction := 0; direction < 4; direction++ {
+		for state := 0; state < a.states; state++ {
+			next := a.transitions[direction][state]
+			predecessors[next] = append(predecessors[next], state)
+		}
+	}
+	queue := make([]int, 0, len(goals))
+	for _, goal := range goals {
+		if goal < 0 || goal >= a.states {
+			return errors.New("day 10 shelter position is out of range")
+		}
+		if a.goal[goal] {
+			continue
+		}
+		a.goal[goal] = true
+		a.toGoal[goal] = 0
+		queue = append(queue, goal)
+	}
+	if len(queue) == 0 {
+		return errors.New("day 10 robot cannot reach a shelter")
+	}
+	for head := 0; head < len(queue); head++ {
+		state := queue[head]
+		for _, previous := range predecessors[state] {
+			if a.toGoal[previous] < 0 {
+				a.toGoal[previous] = a.toGoal[state] + 1
+				queue = append(queue, previous)
+			}
+		}
+	}
+	for _, distance := range a.toGoal {
+		if distance < 0 {
+			return errors.New("day 10 robot cannot reach a shelter")
+		}
+	}
+	return nil
+}
+
+// day10BroadcastInstructions finds the fewest broadcast instructions that put
+// every robot of one region in a shelter at the same time. Robots in a group
+// never share a corridor, so their automata run independently and the search
+// only needs the joint position.
+func day10BroadcastInstructions(region day10Region) (int64, error) {
+	height := len(region.Grid)
+	width := len(region.Grid[0])
+	covered := make([]bool, height*width)
+	automata := make([]day10Automaton, 0, len(region.Robots))
+	for _, robot := range region.Robots {
+		automaton, cells := day10RobotAutomaton(region.Grid, robot)
+		var goals []int
+		for state, cell := range cells {
+			id := cell.Row*width + cell.Col
+			if covered[id] {
+				return 0, errors.New("day 10 robots share a corridor")
+			}
+			covered[id] = true
+			if region.Grid[cell.Row][cell.Col] == 'S' {
+				goals = append(goals, state)
+			}
+		}
+		if err := automaton.finish(goals); err != nil {
+			return 0, err
+		}
+		automata = append(automata, automaton)
+	}
+	return day10BroadcastSearch(automata)
+}
+
+// day10BroadcastNode is one joint position on the best-first search frontier.
+type day10BroadcastNode struct {
+	estimate int
+	steps    int
+	code     int64
+}
+
+type day10BroadcastQueue []day10BroadcastNode
+
+func (q day10BroadcastQueue) Len() int { return len(q) }
+
+func (q day10BroadcastQueue) Less(first, second int) bool {
+	if q[first].estimate != q[second].estimate {
+		return q[first].estimate < q[second].estimate
+	}
+	return q[first].steps > q[second].steps
+}
+
+func (q day10BroadcastQueue) Swap(first, second int) {
+	q[first], q[second] = q[second], q[first]
+}
+
+func (q *day10BroadcastQueue) Push(item any) {
+	*q = append(*q, item.(day10BroadcastNode))
+}
+
+func (q *day10BroadcastQueue) Pop() any {
+	old := *q
+	last := len(old) - 1
+	item := old[last]
+	*q = old[:last]
+	return item
+}
+
+// day10BroadcastSearch runs A* over the joint position. The heuristic is the
+// slowest robot's remaining distance, which never overshoots because one
+// instruction shortens each robot's remaining walk by at most one.
+func day10BroadcastSearch(automata []day10Automaton) (int64, error) {
+	count := len(automata)
+	if count == 0 {
+		return 0, errors.New("day 10 region has no robots")
+	}
+	place := make([]int64, count)
+	place[0] = 1
+	for index := 1; index < count; index++ {
+		place[index] = place[index-1] * int64(automata[index-1].states)
+	}
+	heuristic := func(code int64) int {
+		slowest := 0
+		for index := count - 1; index >= 0; index-- {
+			state := int(code / place[index] % int64(automata[index].states))
+			if distance := automata[index].toGoal[state]; distance > slowest {
+				slowest = distance
+			}
+		}
+		return slowest
+	}
+	atGoal := func(code int64) bool {
+		for index := count - 1; index >= 0; index-- {
+			state := int(code / place[index] % int64(automata[index].states))
+			if !automata[index].goal[state] {
+				return false
+			}
+		}
+		return true
+	}
+
+	start := int64(0)
+	best := map[int64]int{start: 0}
+	queue := &day10BroadcastQueue{{estimate: heuristic(start), steps: 0, code: start}}
+	states := make([]int, count)
+	for queue.Len() > 0 {
+		node := heap.Pop(queue).(day10BroadcastNode)
+		if steps, seen := best[node.code]; !seen || steps != node.steps {
+			continue
+		}
+		if atGoal(node.code) {
+			return int64(node.steps), nil
+		}
+		for index := count - 1; index >= 0; index-- {
+			states[index] = int(node.code / place[index] % int64(automata[index].states))
+		}
+		for direction := 0; direction < 4; direction++ {
+			next := int64(0)
+			for index := 0; index < count; index++ {
+				state := automata[index].transitions[direction][states[index]]
+				next += int64(state) * place[index]
+			}
+			steps := node.steps + 1
+			if previous, seen := best[next]; seen && previous <= steps {
+				continue
+			}
+			best[next] = steps
+			heap.Push(queue, day10BroadcastNode{estimate: steps + heuristic(next), steps: steps, code: next})
+		}
+	}
+	return 0, errors.New("day 10 region has no broadcast solution")
+}
+
+// solveDay10 shelters every robot in every region. Part One sends individual
+// instructions and multiplies the per-region minimum totals; Part Two sends
+// broadcast instructions and multiplies those per-region minimum totals.
+func solveDay10(text string) (day10Solution, error) {
+	regions, err := parseDay10Regions(text)
+	if err != nil {
+		return day10Solution{}, err
+	}
+	partOne := int64(1)
+	partTwo := int64(1)
+	for _, region := range regions {
+		value, err := day10MinimumInstructions(region)
+		if err != nil {
+			return day10Solution{}, err
+		}
+		partOne *= value
+		broadcast, err := day10BroadcastInstructions(region)
+		if err != nil {
+			return day10Solution{}, err
+		}
+		partTwo *= broadcast
+	}
+	return day10Solution{PartOne: partOne, PartTwo: partTwo}, nil
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -3243,13 +3728,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 9
+	return day >= 1 && day <= 10
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -3273,7 +3758,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
 		os.Exit(2)
 	}
 
@@ -3401,6 +3886,16 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 		return answers, nil
 	case 9:
 		solution, err := solveDay9(input)
+		if err != nil {
+			return nil, err
+		}
+		answers := []dayAnswer{{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)}}
+		if solution.PartTwo != 0 {
+			answers = append(answers, dayAnswer{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)})
+		}
+		return answers, nil
+	case 10:
+		solution, err := solveDay10(input)
 		if err != nil {
 			return nil, err
 		}
@@ -3915,7 +4410,7 @@ func writeRaceState(statePath string, state raceState) error {
 func printRaceUsage() {
 	fmt.Println("usage: aoc race <n> [--refresh]")
 	fmt.Println("Fast-tracks Advent of Code 2026 day <n> (1-25): the first run submits part one and prints done, later runs submit part two.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers.")
 	fmt.Println("Race progress is kept in an owner-only per-day state file; no cookie, response body or path is printed.")
 }
 
@@ -3939,7 +4434,7 @@ func runRace(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
 		os.Exit(2)
 	}
 
@@ -3976,7 +4471,7 @@ func runRaceOnce(ctx context.Context, opts raceOptions, out io.Writer) error {
 		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
 	}
 	if !dayHasSolver(opts.Day) {
-		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8 and 9 have solvers")
+		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
 	}
 	if strings.TrimSpace(opts.StatePath) == "" {
 		return errors.New("race state path is empty")

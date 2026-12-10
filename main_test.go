@@ -2611,6 +2611,99 @@ func TestDay9SummaryHeader(t *testing.T) {
 	}
 }
 
+func TestDay10Example(t *testing.T) {
+	solution, err := solveDay10(day10ExampleInput)
+	if err != nil {
+		t.Fatalf("day 10 solve failed: %v", err)
+	}
+	if solution.PartOne != 48384 {
+		t.Fatalf("part one instructions = %d, want 48384", solution.PartOne)
+	}
+	if solution.PartTwo != 11424 {
+		t.Fatalf("part two instructions = %d, want 11424", solution.PartTwo)
+	}
+}
+
+func TestDay10MinimumInstructionsPicksDistinctShelters(t *testing.T) {
+	regions, err := parseDay10Regions("@.S\n.S.\n@..")
+	if err != nil {
+		t.Fatalf("day 10 parse failed: %v", err)
+	}
+	value, err := day10MinimumInstructions(regions[0])
+	if err != nil {
+		t.Fatalf("day 10 minimum failed: %v", err)
+	}
+	if value != 4 {
+		t.Fatalf("minimum instructions = %d, want 4", value)
+	}
+}
+
+func TestSolveDay10RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"...",
+		"@#S",
+		"@@S",
+		"@S\n@",
+		"@X",
+		"@..\n.S.\n@..\n\n@#S",
+	} {
+		if _, err := solveDay10(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay10SummaryHeader(t *testing.T) {
+	out := day10Summary(day10Solution{PartOne: 48384, PartTwo: 11424}, false)
+	for _, want := range []string{"day 10 solution", "part one instructions: 48384", "part two instructions: 11424"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 10 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day10Summary(day10Solution{PartOne: 48384, PartTwo: 11424}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 10 summary missing cache marker:\n%s", cachedOut)
+	}
+	if partial := day10Summary(day10Solution{PartOne: 48384}, false); strings.Contains(partial, "part two") {
+		t.Fatalf("day 10 summary without part two should omit it:\n%s", partial)
+	}
+}
+
+func TestDay10HasSolver(t *testing.T) {
+	if !dayHasSolver(10) {
+		t.Fatal("day 10 should have a solver")
+	}
+	if dayHasSolver(11) {
+		t.Fatal("day 11 should not have a solver yet")
+	}
+}
+
+const day10ExampleInput = `###################
+#@#...#@....#@....#
+#.#.#.#.###.#.#####
+#...#.#.#.#.#.#...#
+#.#####.#.#.#.#.#.#
+#....S#...#S#...#S#
+###################
+
+#########################
+#@..#.#@....#@..#.#@....#
+#.###.#.#####.#.#.#####.#
+#.....#.#...#.#.#.#.#...#
+#####.#.#.###.###.#.#.###
+#....S#....S#....S#....S#
+#########################
+
+#########################
+#@..#...#@....#.#@......#
+#.#.#.#.#.#####.#.#.#####
+#.#...#.#.#.....#.#.....#
+#.#######.#.###.#.#####.#
+#...#...#.#...#.#.#...#.#
+#.#.#.###.###.#.#.###.#.#
+#.#....S#.....#S#...#..S#
+#########################`
+
 func TestSubmitOpenCodeGating(t *testing.T) {
 	lookup := func(values map[string]string) func(string) string {
 		return func(key string) string { return values[key] }
