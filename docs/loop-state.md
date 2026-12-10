@@ -7,9 +7,9 @@
 
 ## Active
 
-- Status: done, awaiting commit
+- Status: idle
 - Last task: Added the Day 10 solver and raced both parts (both correct)
-- Commit: pending
+- Commit: 557185d (Day 10 solver and race)
 
 ## Goal
 
