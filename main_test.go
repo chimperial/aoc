@@ -399,7 +399,7 @@ func TestExplainExamplesMatchSolvers(t *testing.T) {
 		t.Fatalf("day 8 example = %q, %q, want dceacbed and edebcaac", day8.PartOne, day8.PartTwo)
 	}
 
-	for day := 1; day <= 9; day++ {
+	for _, day := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 11} {
 		examples := explainExamples(day)
 		if len(examples) == 0 {
 			t.Fatalf("day %d has a solver but no code examples", day)
@@ -640,6 +640,71 @@ func TestExplainDay9ExactVietnameseCopy(t *testing.T) {
 	} {
 		if strings.Contains(page, unwanted) {
 			t.Fatalf("day 9 page still contains %q", unwanted)
+		}
+	}
+}
+
+func TestExplainDay11ExactVietnameseCopy(t *testing.T) {
+	story := `Bạn cùng các chú Elf dừng chân ở một kho hàng khổng lồ gần Bắc Cực để lấy bản giấy chính thức của số pi. Một sự cố mất điện và một chú Elf tò mò đã làm đổ cà phê lên chiếc máy tính duy nhất chạy phần mềm quản lý kho, nên bạn phải chạy bản sao lưu chương trình bằng tay để tìm nơi cất giữ món đồ.`
+	problem := `Chương trình quản lý kho chỉ có một thanh ghi gọi là acc và hai dạng lệnh: acc = acc + X cộng X vào acc, còn acc = X - acc thay acc bằng X trừ acc. Mỗi lệnh có thể kèm điều kiện if acc < Y hoặc if acc > Y và chỉ được chạy khi điều kiện đúng. Phần Một nạp 2026 vào acc, chạy các lệnh từ trên xuống rồi đọc giá trị cuối cùng. Phần Hai hiểu chương trình theo chiều ngược lại: đếm mọi vị trí ban đầu, kể cả số âm, mà sau khi chạy sẽ cho ra 2026.`
+	approach := []string{
+		"Đọc từng dòng thành một lệnh, ghi lại đây là phép cộng hay phép trừ và điều kiện đi kèm nếu có.",
+		"Phần Một đặt acc bằng 2026 rồi chạy lần lượt các lệnh; lệnh có điều kiện bị bỏ qua khi điều kiện sai.",
+		"Phần Hai đi ngược từ giá trị đích 2026: với mỗi lệnh, tính tập giá trị đầu vào có thể dẫn tới tập giá trị đầu ra hiện tại.",
+		"Vì mỗi lệnh biến một giá trị thành đúng một giá trị và nhánh bỏ qua giữ nguyên giá trị, tập này luôn là hợp các đoạn số nguyên; gộp các đoạn chồng nhau sau mỗi bước.",
+		"Đếm tổng số số nguyên trong các đoạn còn lại để ra số vị trí ở Phần Hai.",
+	}
+	explanations := []string{
+		"Mỗi dòng được tách thành các từ để biết đây là phép cộng hay phép trừ. Khi có điều kiện, đoạn mã kiểm tra trước: nếu acc không thỏa điều kiện thì bỏ qua lệnh, ngược lại mới áp dụng phép tính. Chạy chương trình mẫu từ 2026 cho ra vị trí 3545.",
+		"Đi ngược từ 2026, mỗi lệnh được đảo lại: phép cộng trừ đi X, còn X - acc được đảo thành X - giá trị. Lệnh có điều kiện tách thành hai nhánh: nhánh bỏ qua giữ nguyên giá trị và chỉ nhận những giá trị làm điều kiện sai, nhánh chạy lệnh chỉ nhận những giá trị làm điều kiện đúng. Các đoạn chồng nhau được gộp lại, cuối cùng cộng độ dài các đoạn được 40 vị trí.",
+	}
+
+	if got := explainStory(11); got != story {
+		t.Fatalf("day 11 story = %q", got)
+	}
+	if got := explainProblem(11); got != problem {
+		t.Fatalf("day 11 problem = %q", got)
+	}
+	gotApproach := explainApproach(11)
+	if len(gotApproach) != len(approach) {
+		t.Fatalf("day 11 approach has %d steps, want %d", len(gotApproach), len(approach))
+	}
+	for i := range approach {
+		if gotApproach[i] != approach[i] {
+			t.Fatalf("day 11 approach step %d = %q", i+1, gotApproach[i])
+		}
+	}
+
+	examples := explainExamples(11)
+	if len(examples) != 2 {
+		t.Fatalf("day 11 has %d code examples, want 2", len(examples))
+	}
+	for i, wantCode := range []string{
+		"print(acc)   # 3545",
+		"print(sum(hi - lo + 1 for lo, hi in spans))   # 40",
+	} {
+		if !strings.Contains(examples[i].Code, wantCode) {
+			t.Fatalf("day 11 example %d is missing %q: %q", i+1, wantCode, examples[i].Code)
+		}
+		if examples[i].Explanation != explanations[i] {
+			t.Fatalf("day 11 example %d explanation = %q", i+1, examples[i].Explanation)
+		}
+	}
+
+	page := buildExplainPage(11)
+	wantCopy := append([]string{story, problem}, approach...)
+	wantCopy = append(wantCopy, explanations...)
+	for _, want := range wantCopy {
+		if !strings.Contains(page, html.EscapeString(want)) {
+			t.Fatalf("day 11 page missing exact copy %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		"Bộ giải CLI cho Ngày 11 chưa được bổ sung",
+		"Sprawling Warehouse", "Bốn phần", "Đề bài gốc",
+	} {
+		if strings.Contains(page, unwanted) {
+			t.Fatalf("day 11 page still contains %q", unwanted)
 		}
 	}
 }

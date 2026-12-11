@@ -4837,6 +4837,8 @@ func explainStory(day int) string {
 		return "Bạn dừng chân ở một trạm nghỉ trước khu thu gom hạt neutrino dưới lòng đất. Cánh cửa phía trước chỉ mở khi bạn nhập đúng mật khẩu được tạo ra từ một chuỗi ký tự mở rộng dần."
 	case 9:
 		return "Bạn cùng các chú Elf ghé một quán kem và phát hiện máy làm kem mềm đã hỏng. Khi mở máy ra, bạn thấy bảng mạch in bị trầy xước gần hết các đường dẫn, nên bạn phải đọc lại hình dạng từng đường để in một bảng mạch thay thế."
+	case 11:
+		return "Bạn cùng các chú Elf dừng chân ở một kho hàng khổng lồ gần Bắc Cực để lấy bản giấy chính thức của số pi. Một sự cố mất điện và một chú Elf tò mò đã làm đổ cà phê lên chiếc máy tính duy nhất chạy phần mềm quản lý kho, nên bạn phải chạy bản sao lưu chương trình bằng tay để tìm nơi cất giữ món đồ."
 	default:
 		return fmt.Sprintf("Đề bài Ngày %d thuộc Advent of Code %d. Câu chuyện và bối cảnh của ngày này sẽ được bổ sung khi bộ giải hoàn thiện.", day, aocDayYear)
 	}
@@ -4864,6 +4866,8 @@ func explainProblem(day int) string {
 		return "Đầu vào cho bạn một chuỗi khởi đầu (hạt giống), vị trí bắt đầu đọc và độ dài mật khẩu. Qua mỗi lượt N, chương trình cắt N chữ cái tính từ vị trí thứ N của chuỗi hiện tại, đảo ngược thứ tự rồi nối vào cuối chuỗi. Ở Phần Một, bạn đọc mật khẩu bắt đầu từ vị trí đã cho. Ở Phần Hai, vị trí bắt đầu được cộng thêm 100000000000000 nên chuỗi đầy đủ quá lớn để tạo ra trực tiếp; bạn phải lần ngược từng lượt để tìm đúng ký tự."
 	case 9:
 		return "Bảng mạch là một lưới các ô: # là vật cản, . là đường dẫn bị hỏng chưa rõ hình dạng, còn |, -, F, 7, L, J là những đường dẫn đã biết. Mỗi đường dẫn luôn nối đúng hai hướng: | nối trên và dưới, - nối trái và phải, F nối dưới và phải, 7 nối dưới và trái, L nối trên và phải, J nối trên và trái. Phần Một suy ra hình dạng của những ô . chỉ còn đúng một khả năng rồi cộng thời gian in của mọi đường đã biết hoặc đã suy ra. Thời gian in của một ô bằng thời gian gốc của hình dạng nhân với 1 + chỉ số hàng + 1000 × chỉ số cột, với hàng và cột đều đếm từ 0. Phần Hai điền nốt mọi ô . sao cho toàn bộ đường dẫn tạo thành một vòng kín duy nhất, rồi tính tổng thời gian in."
+	case 11:
+		return "Chương trình quản lý kho chỉ có một thanh ghi gọi là acc và hai dạng lệnh: acc = acc + X cộng X vào acc, còn acc = X - acc thay acc bằng X trừ acc. Mỗi lệnh có thể kèm điều kiện if acc < Y hoặc if acc > Y và chỉ được chạy khi điều kiện đúng. Phần Một nạp 2026 vào acc, chạy các lệnh từ trên xuống rồi đọc giá trị cuối cùng. Phần Hai hiểu chương trình theo chiều ngược lại: đếm mọi vị trí ban đầu, kể cả số âm, mà sau khi chạy sẽ cho ra 2026."
 	default:
 		return "Phần tóm tắt tiếng Việt chi tiết sẽ được bổ sung khi bộ giải của ngày này hoàn thiện. Trước mắt, trang giữ các bước đọc đề và xác định hai câu hỏi của Phần Một và Phần Hai."
 	}
@@ -4929,6 +4933,14 @@ func explainApproach(day int) []string {
 			"Lặp lại việc loại bỏ cho tới khi không còn thay đổi. Phần Một cộng thời gian in của mọi ô chỉ còn đúng một hình dạng.",
 			"Phần Hai thử các lựa chọn còn lại, gộp những cạnh đã chắc chắn và loại mọi vòng kín không phủ hết các đường dẫn, cho tới khi cả bảng là một vòng duy nhất.",
 			"Cộng thời gian in của vòng kín hoàn chỉnh để ra kết quả Phần Hai.",
+		}
+	case 11:
+		return []string{
+			"Đọc từng dòng thành một lệnh, ghi lại đây là phép cộng hay phép trừ và điều kiện đi kèm nếu có.",
+			"Phần Một đặt acc bằng 2026 rồi chạy lần lượt các lệnh; lệnh có điều kiện bị bỏ qua khi điều kiện sai.",
+			"Phần Hai đi ngược từ giá trị đích 2026: với mỗi lệnh, tính tập giá trị đầu vào có thể dẫn tới tập giá trị đầu ra hiện tại.",
+			"Vì mỗi lệnh biến một giá trị thành đúng một giá trị và nhánh bỏ qua giữ nguyên giá trị, tập này luôn là hợp các đoạn số nguyên; gộp các đoạn chồng nhau sau mỗi bước.",
+			"Đếm tổng số số nguyên trong các đoạn còn lại để ra số vị trí ở Phần Hai.",
 		}
 	default:
 		return []string{
@@ -5259,6 +5271,75 @@ def single_loop(chosen):
 chosen = {(0, 0): "F", (0, 1): "7", (1, 0): "L", (1, 1): "J"}
 print(single_loop(chosen))   # True`,
 				Explanation: "Mỗi cạnh nối hai ô kề nhau được thêm vào đồ thị. Một vòng kín hợp lệ khi mọi ô có đúng hai cạnh và cả đồ thị liên thông; với bốn ô xếp thành hình vuông, F, 7, L, J tạo thành một vòng kín nên hàm trả về True.",
+			},
+		}
+	case 11:
+		return []explainExample{
+			{
+				Code: `program = """acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+acc = acc + 513
+acc = acc + -8 if acc > 1554
+acc = 3937 - acc
+acc = 4773 - acc if acc > 2385
+acc = acc + 1 if acc > 2380
+acc = 4765 - acc if acc < 2382
+acc = acc + -1 if acc < 2384
+acc = 4769 - acc if acc < 2385
+acc = acc + -359"""
+
+acc = 2026
+for line in program.splitlines():
+    parts = line.split()
+    if len(parts) == 9:
+        cmp, threshold = parts[7], int(parts[8])
+        if (cmp == "<" and acc >= threshold) or (cmp == ">" and acc <= threshold):
+            continue
+    if parts[3] == "+":
+        acc += int(parts[4])
+    else:
+        acc = int(parts[2]) - acc
+print(acc)   # 3545`,
+				Explanation: "Mỗi dòng được tách thành các từ để biết đây là phép cộng hay phép trừ. Khi có điều kiện, đoạn mã kiểm tra trước: nếu acc không thỏa điều kiện thì bỏ qua lệnh, ngược lại mới áp dụng phép tính. Chạy chương trình mẫu từ 2026 cho ra vị trí 3545.",
+			},
+			{
+				Code: `def merge(spans):
+    merged = []
+    for lo, hi in sorted(spans):
+        if merged and lo <= merged[-1][1] + 1:
+            merged[-1] = (merged[-1][0], max(merged[-1][1], hi))
+        else:
+            merged.append((lo, hi))
+    return merged
+
+spans = [(2026, 2026)]
+for line in reversed(program.splitlines()):
+    parts = line.split()
+    add = parts[3] == "+"
+    value = int(parts[4]) if add else int(parts[2])
+    cmp = parts[7] if len(parts) == 9 else None
+    threshold = int(parts[8]) if cmp else 0
+    next_spans = []
+    for lo, hi in spans:
+        if cmp:                                  # nhánh bỏ qua lệnh
+            skip_lo = max(lo, threshold) if cmp == "<" else lo
+            skip_hi = hi if cmp == "<" else min(hi, threshold)
+            if skip_lo <= skip_hi:
+                next_spans.append((skip_lo, skip_hi))
+        if add:                                  # nhánh chạy lệnh
+            lo, hi = lo - value, hi - value
+        else:
+            lo, hi = value - hi, value - lo
+        if cmp:                                  # chỉ giữ giá trị chọn nhánh chạy
+            lo = max(lo, threshold + 1) if cmp == ">" else lo
+            hi = min(hi, threshold - 1) if cmp == "<" else hi
+        if lo <= hi:
+            next_spans.append((lo, hi))
+    spans = merge(next_spans)
+
+print(sum(hi - lo + 1 for lo, hi in spans))   # 40`,
+				Explanation: "Đi ngược từ 2026, mỗi lệnh được đảo lại: phép cộng trừ đi X, còn X - acc được đảo thành X - giá trị. Lệnh có điều kiện tách thành hai nhánh: nhánh bỏ qua giữ nguyên giá trị và chỉ nhận những giá trị làm điều kiện sai, nhánh chạy lệnh chỉ nhận những giá trị làm điều kiện đúng. Các đoạn chồng nhau được gộp lại, cuối cùng cộng độ dài các đoạn được 40 vị trí.",
 			},
 		}
 	default:
