@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Added the Day 11 solver and raced both parts (both correct)
-- Commit: a1cb1bf (Day 11 solver and race)
+- Last task: Added the Day 11 explain page with exact-copy tests
+- Commit: 10d3993 (Day 11 explanation)
 
 ## Goal
 
@@ -30,6 +30,12 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Recent memory
 
+- Added `aoc explain 11`: the page tells the sprawling-warehouse story, explains
+  the accumulator language with two instruction forms and optional `if acc < Y`
+  or `if acc > Y` guards, walks through five approach steps, and pairs Python
+  examples for running the program from item 2026 and for reversing it as a
+  union of integer intervals. The page is live at /day/11, the index links it,
+  and a test pins the exact Vietnamese copy.
 - Added `aoc solve 11`: the logistics software is a small accumulator language
   with `acc = acc + X` and `acc = X - acc`, each optionally guarded by
   `if acc < Y` or `if acc > Y`. Part One runs the program once from item number
