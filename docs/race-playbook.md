@@ -163,6 +163,21 @@ Files: main.go, main_test.go, AGENTS.md, docs/loop-state.md, docs/race-playbook.
 Constraints: stdlib-only Go 1.22, no secrets or paths in output, submit before tests and docs.
 ```
 
+## Day 11 lessons
+
+- Part One was a direct interpreter run: parse the two accumulator forms and
+  execute them from item number 2026 in one pass.
+- Part Two inverted the program. Each instruction is either skipped (value
+  unchanged) or applied (value inverted), so walking backwards doubles the
+  candidate set. Keeping it as merged integer intervals instead of single
+  values avoided exponential blow-up: each step only needs intersections with
+  one guard half-line and one affine shift.
+- The interval union matched all 40 listed example locations exactly before the
+  Go port. The real input produced about 115k intervals and a 15-digit count,
+  which fits comfortably in int64 and runs in well under a second.
+- Both parts were accepted on their race runs; the day page had to be refreshed
+  after Part One to reveal the reverse direction.
+
 ## Day 10 lessons
 
 - Part One was a per-region minimum-cost assignment: breadth-first distance

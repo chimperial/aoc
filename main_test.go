@@ -2673,8 +2673,100 @@ func TestDay10HasSolver(t *testing.T) {
 	if !dayHasSolver(10) {
 		t.Fatal("day 10 should have a solver")
 	}
-	if dayHasSolver(11) {
-		t.Fatal("day 11 should not have a solver yet")
+	if !dayHasSolver(11) {
+		t.Fatal("day 11 should have a solver")
+	}
+	if dayHasSolver(12) {
+		t.Fatal("day 12 should not have a solver yet")
+	}
+}
+
+const day11ExampleInput = `acc = acc + 48 if acc < 460
+acc = 1538 - acc
+acc = 2109 - acc if acc > 1055
+acc = acc + 513
+acc = acc + -8 if acc > 1554
+acc = 3937 - acc
+acc = 4773 - acc if acc > 2385
+acc = acc + 1 if acc > 2380
+acc = 4765 - acc if acc < 2382
+acc = acc + -1 if acc < 2384
+acc = 4769 - acc if acc < 2385
+acc = acc + -359`
+
+func TestDay11Example(t *testing.T) {
+	solution, err := solveDay11(day11ExampleInput)
+	if err != nil {
+		t.Fatalf("day 11 solve failed: %v", err)
+	}
+	if solution.PartOne != 3545 {
+		t.Fatalf("part one location = %d, want 3545", solution.PartOne)
+	}
+	if solution.PartTwo != 40 {
+		t.Fatalf("part two location count = %d, want 40", solution.PartTwo)
+	}
+}
+
+func TestDay11PreimagesFindListedLocations(t *testing.T) {
+	program, err := parseDay11Program(day11ExampleInput)
+	if err != nil {
+		t.Fatalf("day 11 parse failed: %v", err)
+	}
+	spans := day11Preimages(program, day11TargetItem)
+	wanted := []int64{
+		412, 415, 416, 421, 422, 423, 424, 429, 430, 433, 438, 441, 442, 447,
+		448, 449, 450, 455, 456, 459, 460, 463, 464, 469, 470, 471, 472, 477,
+		478, 481, 486, 489, 490, 495, 496, 497, 498, 503, 504, 507,
+	}
+	found := make([]int64, 0, len(wanted))
+	for _, span := range spans {
+		for value := span.lo; value <= span.hi; value++ {
+			found = append(found, value)
+		}
+	}
+	if len(found) != len(wanted) {
+		t.Fatalf("preimages = %v, want %v", found, wanted)
+	}
+	for index, value := range wanted {
+		if found[index] != value {
+			t.Fatalf("preimages = %v, want %v", found, wanted)
+		}
+	}
+	for _, value := range found {
+		if got := day11Run(program, value); got != day11TargetItem {
+			t.Fatalf("location %d runs to %d, want %d", value, got, day11TargetItem)
+		}
+	}
+}
+
+func TestSolveDay11RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"acc = 5",
+		"acc = acc * 5",
+		"acc = acc + x",
+		"acc = acc + 5 if acc = 3",
+		"acc = acc + 5 if acc < x",
+		"acc = five - acc",
+	} {
+		if _, err := solveDay11(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay11SummaryHeader(t *testing.T) {
+	out := day11Summary(day11Solution{PartOne: 3545, PartTwo: 40}, false)
+	for _, want := range []string{"day 11 solution", "part one location: 3545", "part two location: 40"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 11 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day11Summary(day11Solution{PartOne: 3545, PartTwo: 40}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 11 summary missing cache marker:\n%s", cachedOut)
+	}
+	if partial := day11Summary(day11Solution{PartOne: 3545}, false); strings.Contains(partial, "part two") {
+		t.Fatalf("day 11 summary without part two should omit it:\n%s", partial)
 	}
 }
 

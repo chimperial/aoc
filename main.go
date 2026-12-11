@@ -228,7 +228,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10|11 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc race <n> [--refresh]")
 	fmt.Println("       aoc daily [--run] [--wait]")
@@ -1252,9 +1252,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10|11 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates), day 8 (generated password) or day 9 (repaired trace shapes) and day 10 (robot shelter assignments).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates), day 8 (generated password) day 9 (repaired trace shapes), day 10 (robot shelter assignments) and day 11 (logistics software location).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1300,7 +1300,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
 		os.Exit(2)
 	}
 
@@ -1399,6 +1399,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day10Summary(solution, cached))
+	case 11:
+		solution, err := solveDay11(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day11Summary(solution, cached))
 	}
 }
 
@@ -1534,6 +1541,19 @@ func day10Summary(solution day10Solution, cached bool) string {
 	fmt.Fprintf(&out, "part one instructions: %d\n", solution.PartOne)
 	if solution.PartTwo != 0 {
 		fmt.Fprintf(&out, "part two instructions: %d\n", solution.PartTwo)
+	}
+	return out.String()
+}
+
+func day11Summary(solution day11Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 11 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one location: %d\n", solution.PartOne)
+	if solution.PartTwo != 0 {
+		fmt.Fprintf(&out, "part two location: %d\n", solution.PartTwo)
 	}
 	return out.String()
 }
@@ -3568,6 +3588,207 @@ func solveDay10(text string) (day10Solution, error) {
 	return day10Solution{PartOne: partOne, PartTwo: partTwo}, nil
 }
 
+// day11Solution holds the logistics answers. Part One is the location ID that
+// the software reports for the target item number.
+type day11Solution struct {
+	PartOne int64
+	PartTwo int64
+}
+
+// day11Instruction is one accumulator instruction. A conditional instruction
+// only runs when the accumulator compares as requested with its threshold.
+type day11Instruction struct {
+	add          bool
+	value        int64
+	hasCondition bool
+	greater      bool
+	condition    int64
+}
+
+// day11TargetItem is the item number of the official hard copy of pi.
+const day11TargetItem = 2026
+
+// parseDay11Program reads the two instruction forms, each optionally followed
+// by "if acc < Y" or "if acc > Y".
+func parseDay11Program(text string) ([]day11Instruction, error) {
+	var program []day11Instruction
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) != 5 && len(fields) != 9 {
+			return nil, errors.New("day 11 instruction is not understood")
+		}
+		if fields[0] != "acc" || fields[1] != "=" {
+			return nil, errors.New("day 11 instruction is not understood")
+		}
+		var instruction day11Instruction
+		switch {
+		case fields[2] == "acc" && fields[3] == "+":
+			value, err := strconv.ParseInt(fields[4], 10, 64)
+			if err != nil {
+				return nil, errors.New("day 11 instruction value is not a whole number")
+			}
+			instruction = day11Instruction{add: true, value: value}
+		case fields[3] == "-" && fields[4] == "acc":
+			value, err := strconv.ParseInt(fields[2], 10, 64)
+			if err != nil {
+				return nil, errors.New("day 11 instruction value is not a whole number")
+			}
+			instruction = day11Instruction{value: value}
+		default:
+			return nil, errors.New("day 11 instruction is not understood")
+		}
+		if len(fields) == 9 {
+			if fields[5] != "if" || fields[6] != "acc" || (fields[7] != "<" && fields[7] != ">") {
+				return nil, errors.New("day 11 condition is not understood")
+			}
+			condition, err := strconv.ParseInt(fields[8], 10, 64)
+			if err != nil {
+				return nil, errors.New("day 11 condition value is not a whole number")
+			}
+			instruction.hasCondition = true
+			instruction.greater = fields[7] == ">"
+			instruction.condition = condition
+		}
+		program = append(program, instruction)
+	}
+	if len(program) == 0 {
+		return nil, errors.New("day 11 input is empty")
+	}
+	return program, nil
+}
+
+// day11Run executes the program once from the given accumulator value.
+func day11Run(program []day11Instruction, acc int64) int64 {
+	for _, instruction := range program {
+		if instruction.hasCondition {
+			if instruction.greater && acc <= instruction.condition {
+				continue
+			}
+			if !instruction.greater && acc >= instruction.condition {
+				continue
+			}
+		}
+		if instruction.add {
+			acc += instruction.value
+		} else {
+			acc = instruction.value - acc
+		}
+	}
+	return acc
+}
+
+// solveDay11 runs the logistics software on the target item number for Part
+// One. Part Two reverses the program: every location ID whose run ends at the
+// target item. Working backwards keeps an exact union of integer intervals,
+// because each instruction maps one value to one value and the conditional
+// skip branch keeps its input unchanged.
+func solveDay11(text string) (day11Solution, error) {
+	program, err := parseDay11Program(text)
+	if err != nil {
+		return day11Solution{}, err
+	}
+	return day11Solution{
+		PartOne: day11Run(program, day11TargetItem),
+		PartTwo: day11PreimageCount(program, day11TargetItem),
+	}, nil
+}
+
+// day11Interval is an inclusive range of integer accumulator or location IDs.
+type day11Interval struct {
+	lo int64
+	hi int64
+}
+
+// day11Preimages returns every starting value whose run ends at target. Going
+// backwards through one instruction, a value can come from the instruction
+// being skipped (the value is unchanged) or applied (the value is inverted),
+// and each branch only keeps the values that select it.
+func day11Preimages(program []day11Instruction, target int64) []day11Interval {
+	values := []day11Interval{{lo: target, hi: target}}
+	for index := len(program) - 1; index >= 0; index-- {
+		instruction := program[index]
+		next := make([]day11Interval, 0, len(values)*2)
+		for _, span := range values {
+			if instruction.hasCondition {
+				skipLo, skipHi := span.lo, span.hi
+				if instruction.greater {
+					if skipHi > instruction.condition {
+						skipHi = instruction.condition
+					}
+				} else if skipLo < instruction.condition {
+					skipLo = instruction.condition
+				}
+				if skipLo <= skipHi {
+					next = append(next, day11Interval{lo: skipLo, hi: skipHi})
+				}
+			}
+			lo, hi := span.lo, span.hi
+			if instruction.add {
+				lo -= instruction.value
+				hi -= instruction.value
+			} else {
+				lo, hi = instruction.value-hi, instruction.value-lo
+			}
+			if instruction.hasCondition {
+				if instruction.greater {
+					if instruction.condition == math.MaxInt64 {
+						continue
+					}
+					if lo < instruction.condition+1 {
+						lo = instruction.condition + 1
+					}
+				} else {
+					if instruction.condition == math.MinInt64 {
+						continue
+					}
+					if hi > instruction.condition-1 {
+						hi = instruction.condition - 1
+					}
+				}
+			}
+			if lo <= hi {
+				next = append(next, day11Interval{lo: lo, hi: hi})
+			}
+		}
+		values = day11MergeIntervals(next)
+	}
+	return values
+}
+
+// day11MergeIntervals sorts spans and joins overlapping or touching ones.
+func day11MergeIntervals(spans []day11Interval) []day11Interval {
+	if len(spans) == 0 {
+		return nil
+	}
+	sort.Slice(spans, func(first, second int) bool { return spans[first].lo < spans[second].lo })
+	merged := spans[:1]
+	for _, span := range spans[1:] {
+		last := &merged[len(merged)-1]
+		touches := last.hi == math.MaxInt64 || span.lo <= last.hi+1
+		if touches {
+			if span.hi > last.hi {
+				last.hi = span.hi
+			}
+			continue
+		}
+		merged = append(merged, span)
+	}
+	return merged
+}
+
+// day11PreimageCount counts the distinct location IDs that end at target.
+func day11PreimageCount(program []day11Instruction, target int64) int64 {
+	var total int64
+	for _, span := range day11Preimages(program, target) {
+		total += span.hi - span.lo + 1
+	}
+	return total
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -3728,13 +3949,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 10
+	return day >= 1 && day <= 11
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -3758,7 +3979,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
 		os.Exit(2)
 	}
 
@@ -3896,6 +4117,16 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 		return answers, nil
 	case 10:
 		solution, err := solveDay10(input)
+		if err != nil {
+			return nil, err
+		}
+		answers := []dayAnswer{{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)}}
+		if solution.PartTwo != 0 {
+			answers = append(answers, dayAnswer{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)})
+		}
+		return answers, nil
+	case 11:
+		solution, err := solveDay11(input)
 		if err != nil {
 			return nil, err
 		}
@@ -4410,7 +4641,7 @@ func writeRaceState(statePath string, state raceState) error {
 func printRaceUsage() {
 	fmt.Println("usage: aoc race <n> [--refresh]")
 	fmt.Println("Fast-tracks Advent of Code 2026 day <n> (1-25): the first run submits part one and prints done, later runs submit part two.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers.")
 	fmt.Println("Race progress is kept in an owner-only per-day state file; no cookie, response body or path is printed.")
 }
 
@@ -4434,7 +4665,7 @@ func runRace(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
 		os.Exit(2)
 	}
 
@@ -4471,7 +4702,7 @@ func runRaceOnce(ctx context.Context, opts raceOptions, out io.Writer) error {
 		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
 	}
 	if !dayHasSolver(opts.Day) {
-		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8, 9 and 10 have solvers")
+		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
 	}
 	if strings.TrimSpace(opts.StatePath) == "" {
 		return errors.New("race state path is empty")

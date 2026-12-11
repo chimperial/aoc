@@ -8,8 +8,8 @@
 ## Active
 
 - Status: idle
-- Last task: Added the Day 10 solver and raced both parts (both correct)
-- Commit: 557185d (Day 10 solver and race)
+- Last task: Added the Day 11 solver and raced both parts (both correct)
+- Commit: PENDING (Day 11 solver and race)
 
 ## Goal
 
@@ -30,6 +30,15 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Recent memory
 
+- Added `aoc solve 11`: the logistics software is a small accumulator language
+  with `acc = acc + X` and `acc = X - acc`, each optionally guarded by
+  `if acc < Y` or `if acc > Y`. Part One runs the program once from item number
+  2026. Part Two reverses the program from the target item and keeps the set of
+  possible starting locations as a union of integer intervals, because each
+  instruction is invertible and the skipped branch keeps its value; the union
+  stays exact and cheap (about 115k intervals here). Both race submissions were
+  accepted; tests cover the puzzle example (3545 and 40), the exact listed
+  location IDs, invalid input, the summary and the solver range.
 - Added `aoc solve 10`: regions are split on blank lines, robots and shelters
   are paired by minimum total walking distance (breadth-first distances plus the
   Hungarian algorithm), and the per-region minimums are multiplied for Part One.
@@ -125,23 +134,6 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
   reflections plus a translation that place lights 1, 2 and 3 at their required
   coordinates, then prints the coordinates of light 2026.
 - Extended `aoc submit` to day 6; both parts submitted correctly.
-- Added `aoc solve 7` Part One: parses absolute, offset and halfway location
-  instructions, solves the connected linear system exactly, and prints the
-  SHOVEL coordinates.
-- Extended `aoc solve 7` with Part Two: reports the location literally named
-  `X`, using the same system solver because greedy propagation stalls when
-  only several halfway rules together fix a location.
-- Extended `aoc submit` to day 7; both parts submitted correctly.
-- Added `aoc daily`: checks the Advent of Code 2026 unlock calendar from day
-  8, keeps an owner-only state file, runs once per available day, and with
-  `--run` invokes `opencode run "./aoc submit <day>"`; `--wait` repeats at
-  12:00 local time. Errors stay generic and command output is discarded, so
-  cookies, response bodies and filesystem paths never reach the terminal.
-- Added `aoc explain <n>` and refined it into four plain-Vietnamese sections
-  (story, problem, approach, Python code examples) with Apple system UI and
-  monospace fonts, no raw puzzle text, everyday wording, an owner-only page at
-  /day/<n>, and index links only for generated days; later days show a clear
-  fallback. Index font stacks and Python wording are covered by a test.
 - Recorded the explain page rule: creating a new explained day page requires
   updating the index UI to link it and redeploying the app.
 - Added `install/socket_perms.sh`: after a restart it sets the app socket to
@@ -261,6 +253,12 @@ Constraints: <limits, or none>
   instruction moves every robot or leaves it in place. Part Two searches the
   joint position with A* and the slowest robot's remaining distance as an
   admissible heuristic; regions whose robots share a corridor are rejected.
+- The day 11 solver parses two accumulator instruction forms with an optional
+  `if acc < Y` or `if acc > Y` guard. Part One executes the whole program from
+  item number 2026. Part Two walks the program backwards and keeps the set of
+  starting values as merged integer intervals: each instruction contributes the
+  skipped value (when its guard fails) and the inverted value (when its guard
+  holds), so the resulting interval union is the exact list of locations.
 - The day 9 solver pins every printed trace to its two directions and keeps the
   six possible pairs for each damaged trace. Arc consistency removes a pair
   when the facing neighbor cannot share that edge, with obstructions and the
@@ -320,8 +318,8 @@ Constraints: <limits, or none>
 - Fetch or cache a day puzzle, including `--refresh` -> main.go (`day` command)
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
   day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
-  One/Two, day 7 Parts One/Two, day 8 Parts One/Two, day 9 Parts One/Two or
-  day 10 Parts One/Two ->
+  One/Two, day 7 Parts One/Two, day 8 Parts One/Two, day 9 Parts One/Two,
+  day 10 Parts One/Two or day 11 Parts One/Two ->
   main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Fast-track the next part per day, with `done` after Part One and owner-only state -> main.go (`race` command)
