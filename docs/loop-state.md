@@ -7,9 +7,9 @@
 
 ## Active
 
-- Status: idle
-- Last task: Added the Day 11 explain page with exact-copy tests
-- Commit: 10d3993 (Day 11 explanation)
+- Status: done
+- Last task: Added aoc solve 12 and raced both parts
+- Commit: pending (Day 12 solver and race)
 
 ## Goal
 
@@ -30,6 +30,14 @@ explanations at /day/<day>, and save the session cookie in an owner-only file.
 
 ## Recent memory
 
+- Added `aoc solve 12`: parses each room's recursive template and mundane
+  maze, measures the distances between the four center openings, and summarizes
+  every recursive room as a four-port block. Every non-center boundary opening
+  is a dead end, so only center ports connect macro blocks and the enormous
+  expanded map never has to be built. Part One is the accepted
+  908905322234438-step front-door-to-receiving-department path; Part Two adds no
+  new map question and the delivery form's fixed answer is 0. Tests cover the
+  puzzle example (19472200), invalid rooms, the summary and the solver range.
 - Added `aoc explain 11`: the page tells the sprawling-warehouse story, explains
   the accumulator language with two instruction forms and optional `if acc < Y`
   or `if acc > Y` guards, walks through five approach steps, and pairs Python
@@ -265,6 +273,14 @@ Constraints: <limits, or none>
   starting values as merged integer intervals: each instruction contributes the
   skipped value (when its guard fails) and the inverted value (when its guard
   holds), so the resulting interval union is the exact list of locations.
+- The day 12 solver treats each room as a four-port block between the center
+  openings of its four mundane walls. Every non-center boundary opening of every
+  template is a dead end, so recursive macro blocks connect only through their
+  center ports. The solver composes those four-port distance matrices for the
+  eight expansions and then runs one grid search across the top-level template;
+  the 19^10-pixel map is never materialized. Part Two has no new map question:
+  the receiving department only asks for delivery, and its form's fixed answer
+  is 0.
 - The day 9 solver pins every printed trace to its two directions and keeps the
   six possible pairs for each damaged trace. Arc consistency removes a pair
   when the facing neighbor cannot share that edge, with obstructions and the
@@ -325,7 +341,7 @@ Constraints: <limits, or none>
 - Fetch or cache a day input and solve day 1 Parts One/Two, day 2 Parts One/Two,
   day 3 Parts One/Two, day 4 Parts One/Two, day 5 Parts One/Two, day 6 Parts
   One/Two, day 7 Parts One/Two, day 8 Parts One/Two, day 9 Parts One/Two,
-  day 10 Parts One/Two or day 11 Parts One/Two ->
+  day 10 Parts One/Two, day 11 Parts One/Two or day 12 Parts One/Two ->
   main.go (`input` and `solve` commands)
 - Solve and submit both parts, with OpenCode gating -> main.go (`submit` command)
 - Fast-track the next part per day, with `done` after Part One and owner-only state -> main.go (`race` command)

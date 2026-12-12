@@ -2741,8 +2741,11 @@ func TestDay10HasSolver(t *testing.T) {
 	if !dayHasSolver(11) {
 		t.Fatal("day 11 should have a solver")
 	}
-	if dayHasSolver(12) {
-		t.Fatal("day 12 should not have a solver yet")
+	if !dayHasSolver(12) {
+		t.Fatal("day 12 should have a solver")
+	}
+	if dayHasSolver(13) {
+		t.Fatal("day 13 should not have a solver yet")
 	}
 }
 
@@ -3618,5 +3621,104 @@ func TestRaceStateErrorDoesNotLeakPath(t *testing.T) {
 		if strings.Contains(err.Error(), leak) {
 			t.Fatalf("error leaked %q: %v", leak, err)
 		}
+	}
+}
+
+const day12ExampleInput = `Room "T":
+
+92tt9
+2929t
+TTt2T
+ttt29
+99t9t
+
+##.##
+##..#
+..#..
+#...#
+##.##
+
+Room "t":
+
+t9tt9
+9t2tt
+t9t9t
+tt22t
+9tt29
+
+##.##
+##..#
+..#..
+#..##
+##.##
+
+Room "9":
+
+92229
+ttt9t
+t2ttt
+t9t29
+9tt9t
+
+##.##
+###.#
+..#..
+#.###
+##.##
+
+Room "2":
+
+92299
+222t2
+222t2
+9t222
+29229
+
+##.##
+#..##
+..#..
+##..#
+##.##`
+
+func TestDay12Example(t *testing.T) {
+	solution, err := solveDay12(day12ExampleInput)
+	if err != nil {
+		t.Fatalf("day 12 solve failed: %v", err)
+	}
+	if solution.PartOne != 19472200 {
+		t.Fatalf("part one steps = %d, want 19472200", solution.PartOne)
+	}
+	if solution.PartTwo != "0" {
+		t.Fatalf("part two delivery = %q, want 0", solution.PartTwo)
+	}
+}
+
+func TestSolveDay12RejectsInvalidInput(t *testing.T) {
+	for _, input := range []string{
+		"",
+		"Room \"T\":\n\n123\n456\n\n##\n##",
+		"Room \"T\":\n\n123\n456\n789\n\n###\n###\n###",
+		"Room \"T\":\n\nT\n\n#",
+		"Room \"T\":\n\nX\n\n.",
+		"Room \"9\":\n\n9\n\n.",
+	} {
+		if _, err := solveDay12(input); err == nil {
+			t.Fatalf("input %q should fail", input)
+		}
+	}
+}
+
+func TestDay12SummaryHeader(t *testing.T) {
+	out := day12Summary(day12Solution{PartOne: 19472200, PartTwo: "0"}, false)
+	for _, want := range []string{"day 12 solution", "part one steps: 19472200", "part two delivery: 0"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("day 12 summary missing %q:\n%s", want, out)
+		}
+	}
+	if cachedOut := day12Summary(day12Solution{PartOne: 19472200, PartTwo: "0"}, true); !strings.Contains(cachedOut, "(cached)") {
+		t.Fatalf("cached day 12 summary missing cache marker:\n%s", cachedOut)
+	}
+	if partial := day12Summary(day12Solution{PartOne: 19472200}, false); strings.Contains(partial, "part two") {
+		t.Fatalf("day 12 summary without part two should omit it:\n%s", partial)
 	}
 }

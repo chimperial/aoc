@@ -228,7 +228,7 @@ func printUsage() {
 	fmt.Println("       aoc leaderboard [--refresh]")
 	fmt.Println("       aoc day <n> [--refresh]")
 	fmt.Println("       aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10|11 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10|11|12 [--refresh]")
 	fmt.Println("       aoc submit <n> [--refresh]")
 	fmt.Println("       aoc race <n> [--refresh]")
 	fmt.Println("       aoc daily [--run] [--wait]")
@@ -1252,9 +1252,9 @@ func inputCachePath(day int) string {
 
 func printInputUsage() {
 	fmt.Println("usage: aoc input <n> [--solve] [--refresh]")
-	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10|11 [--refresh]")
+	fmt.Println("       aoc solve 1|2|3|4|5|6|7|8|9|10|11|12 [--refresh]")
 	fmt.Println("Fetches and caches Advent of Code 2026 day <n> (1-25) input.")
-	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates), day 8 (generated password) day 9 (repaired trace shapes), day 10 (robot shelter assignments) and day 11 (logistics software location).")
+	fmt.Println("With --solve, solves day 1 (most and least frequent integer IDs), day 2 (original and rearranged waypoint distance), day 3 (axis-aligned and rotated tree-corner squares), day 4 (shortest barcode printer instructions per line and for the whole document), day 5 (sum of every microwave value reachable within the press limit), day 6 (middle light and oriented coordinates), day 7 (SHOVEL coordinates), day 8 (generated password) day 9 (repaired trace shapes), day 10 (robot shelter assignments), day 11 (logistics software location) and day 12 (fewest steps through the expanded workshop).")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -1300,7 +1300,7 @@ func runInputCommand(args []string, solveOnly bool) {
 		os.Exit(2)
 	}
 	if solve && !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 have solvers")
 		os.Exit(2)
 	}
 
@@ -1406,6 +1406,13 @@ func runInputCommand(args []string, solveOnly bool) {
 			os.Exit(1)
 		}
 		fmt.Print(day11Summary(solution, cached))
+	case 12:
+		solution, err := solveDay12(body)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		fmt.Print(day12Summary(solution, cached))
 	}
 }
 
@@ -1554,6 +1561,19 @@ func day11Summary(solution day11Solution, cached bool) string {
 	fmt.Fprintf(&out, "part one location: %d\n", solution.PartOne)
 	if solution.PartTwo != 0 {
 		fmt.Fprintf(&out, "part two location: %d\n", solution.PartTwo)
+	}
+	return out.String()
+}
+
+func day12Summary(solution day12Solution, cached bool) string {
+	var out strings.Builder
+	fmt.Fprintf(&out, "Advent of Code %d day 12 solution\n", aocInputYear)
+	if cached {
+		out.WriteString("(cached)\n")
+	}
+	fmt.Fprintf(&out, "part one steps: %d\n", solution.PartOne)
+	if solution.PartTwo != "" {
+		fmt.Fprintf(&out, "part two delivery: %s\n", solution.PartTwo)
 	}
 	return out.String()
 }
@@ -3789,6 +3809,358 @@ func day11PreimageCount(program []day11Instruction, target int64) int64 {
 	return total
 }
 
+// day12Solution holds the workshop path answers. Part One counts the fewest
+// steps across the fully expanded workshop. Part Two adds no new map question:
+// the receiving department only asks the owner to deliver the supplies, and
+// its form carries the fixed delivery answer "0".
+type day12Solution struct {
+	PartOne int64
+	PartTwo string
+}
+
+// day12Levels is the number of recursive layers in the final map: the initial
+// recursive deployment of room T plus eight expansions, then mundane
+// deployment of every room.
+const day12Levels = 10
+
+const day12Inf = int64(1) << 62
+
+// day12Room is one schematic room: its recursive template and its mundane
+// maze, plus the shortest distances between the four center openings of the
+// maze.
+type day12Room struct {
+	template []string
+	maze     []string
+	ports    [4][4]int64
+}
+
+// day12State is one opening of one block in a grid of macro blocks.
+type day12State struct {
+	row  int
+	col  int
+	port int
+}
+
+// day12Item is one priority-queue entry for the day 12 grid search.
+type day12Item struct {
+	dist  int64
+	state day12State
+}
+
+type day12Heap []day12Item
+
+func (h day12Heap) Len() int           { return len(h) }
+func (h day12Heap) Less(i, j int) bool { return h[i].dist < h[j].dist }
+func (h day12Heap) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *day12Heap) Push(value any)    { *h = append(*h, value.(day12Item)) }
+func (h *day12Heap) Pop() any {
+	old := *h
+	last := len(old) - 1
+	item := old[last]
+	*h = old[:last]
+	return item
+}
+
+// day12CenterPorts returns the four openings at the middle of each side of a
+// square block. Port order is north, east, south, west.
+func day12CenterPorts(size int) [4]day12State {
+	mid := size / 2
+	return [4]day12State{
+		{row: 0, col: mid, port: 0},
+		{row: mid, col: size - 1, port: 1},
+		{row: size - 1, col: mid, port: 2},
+		{row: mid, col: 0, port: 3},
+	}
+}
+
+// parseDay12Rooms reads every room schematic and validates that the rooms form
+// square, equally sized grids with an opening in the middle of each outer wall.
+func parseDay12Rooms(text string) (map[byte]*day12Room, int, error) {
+	lines := strings.Split(text, "\n")
+	rooms := make(map[byte]*day12Room)
+	size := 0
+	for index := 0; index < len(lines); {
+		line := strings.TrimSpace(lines[index])
+		if !strings.HasPrefix(line, `Room "`) || !strings.HasSuffix(line, `":`) {
+			index++
+			continue
+		}
+		name := line[len(`Room "`) : len(line)-2]
+		if len(name) != 1 {
+			return nil, 0, errors.New("day 12 room name is not a single character")
+		}
+		index++
+		for index < len(lines) && strings.TrimSpace(lines[index]) == "" {
+			index++
+		}
+		var template []string
+		for index < len(lines) && strings.TrimSpace(lines[index]) != "" {
+			template = append(template, strings.TrimSpace(lines[index]))
+			index++
+		}
+		for index < len(lines) && strings.TrimSpace(lines[index]) == "" {
+			index++
+		}
+		var maze []string
+		for index < len(lines) && strings.TrimSpace(lines[index]) != "" {
+			maze = append(maze, strings.TrimSpace(lines[index]))
+			index++
+		}
+		if len(template) == 0 || len(template) != len(maze) || len(template)%2 == 0 {
+			return nil, 0, errors.New("day 12 room diagram is not a square grid")
+		}
+		roomSize := len(template)
+		if size == 0 {
+			size = roomSize
+		} else if roomSize != size {
+			return nil, 0, errors.New("day 12 rooms are not all the same size")
+		}
+		for _, row := range template {
+			if len(row) != roomSize {
+				return nil, 0, errors.New("day 12 room template is not a square grid")
+			}
+		}
+		for _, row := range maze {
+			if len(row) != roomSize {
+				return nil, 0, errors.New("day 12 room maze is not a square grid")
+			}
+			for _, cell := range row {
+				if cell != '#' && cell != '.' {
+					return nil, 0, errors.New("day 12 room maze has an unknown character")
+				}
+			}
+		}
+		room := &day12Room{template: template, maze: maze}
+		ports, err := day12PortDistances(maze, roomSize)
+		if err != nil {
+			return nil, 0, err
+		}
+		room.ports = ports
+		rooms[name[0]] = room
+	}
+	if size == 0 {
+		return nil, 0, errors.New("day 12 input has no rooms")
+	}
+	if _, ok := rooms['T']; !ok {
+		return nil, 0, errors.New("day 12 input has no room T")
+	}
+	for _, room := range rooms {
+		for _, row := range room.template {
+			for _, name := range row {
+				if _, ok := rooms[byte(name)]; !ok {
+					return nil, 0, errors.New("day 12 room template names an undefined room")
+				}
+			}
+		}
+	}
+	return rooms, size, nil
+}
+
+// day12PortDistances measures the shortest path inside one mundane room
+// between every pair of its four center openings. Unreachable pairs stay -1.
+func day12PortDistances(maze []string, size int) ([4][4]int64, error) {
+	ports := day12CenterPorts(size)
+	var result [4][4]int64
+	for first := range result {
+		for second := range result[first] {
+			result[first][second] = -1
+		}
+	}
+	for first, start := range ports {
+		if maze[start.row][start.col] != '.' {
+			return result, errors.New("day 12 room is missing a center opening")
+		}
+		dist := make([][]int, size)
+		for row := range dist {
+			dist[row] = make([]int, size)
+			for col := range dist[row] {
+				dist[row][col] = -1
+			}
+		}
+		dist[start.row][start.col] = 0
+		queue := []day12State{{row: start.row, col: start.col}}
+		for head := 0; head < len(queue); head++ {
+			cell := queue[head]
+			for _, step := range [4][2]int{{-1, 0}, {1, 0}, {0, -1}, {0, 1}} {
+				row, col := cell.row+step[0], cell.col+step[1]
+				if row < 0 || row >= size || col < 0 || col >= size {
+					continue
+				}
+				if maze[row][col] != '.' || dist[row][col] >= 0 {
+					continue
+				}
+				dist[row][col] = dist[cell.row][cell.col] + 1
+				queue = append(queue, day12State{row: row, col: col})
+			}
+		}
+		for second, target := range ports {
+			if dist[target.row][target.col] >= 0 {
+				result[first][second] = int64(dist[target.row][target.col])
+			}
+		}
+	}
+	return result, nil
+}
+
+// day12Neighbors follows one opening of one macro block: either an internal
+// path through the block, or one step across a shared outer opening.
+func day12Neighbors(template []string, children map[byte][4][4]int64, state day12State) ([]day12State, []int64, error) {
+	size := len(template)
+	matrix, ok := children[template[state.row][state.col]]
+	if !ok {
+		return nil, nil, errors.New("day 12 room template names an undefined room")
+	}
+	var next []day12State
+	var costs []int64
+	for port := 0; port < 4; port++ {
+		if port == state.port || matrix[state.port][port] < 0 {
+			continue
+		}
+		next = append(next, day12State{row: state.row, col: state.col, port: port})
+		costs = append(costs, matrix[state.port][port])
+	}
+	switch state.port {
+	case 0:
+		if state.row > 0 {
+			next = append(next, day12State{row: state.row - 1, col: state.col, port: 2})
+			costs = append(costs, 1)
+		}
+	case 1:
+		if state.col+1 < size {
+			next = append(next, day12State{row: state.row, col: state.col + 1, port: 3})
+			costs = append(costs, 1)
+		}
+	case 2:
+		if state.row+1 < size {
+			next = append(next, day12State{row: state.row + 1, col: state.col, port: 0})
+			costs = append(costs, 1)
+		}
+	case 3:
+		if state.col > 0 {
+			next = append(next, day12State{row: state.row, col: state.col - 1, port: 1})
+			costs = append(costs, 1)
+		}
+	}
+	return next, costs, nil
+}
+
+// day12Search runs Dijkstra over one grid of macro blocks and stops at the
+// first state accepted by done.
+func day12Search(template []string, children map[byte][4][4]int64, sources []day12State, done func(day12State) bool) (int64, bool, error) {
+	size := len(template)
+	total := size * size * 4
+	dist := make([]int64, total)
+	for index := range dist {
+		dist[index] = day12Inf
+	}
+	queue := &day12Heap{}
+	heap.Init(queue)
+	for _, source := range sources {
+		id := (source.row*size+source.col)*4 + source.port
+		if source.row < 0 || source.row >= size || source.col < 0 || source.col >= size || source.port < 0 || source.port > 3 {
+			return 0, false, errors.New("day 12 search starts outside the workshop")
+		}
+		if dist[id] == 0 {
+			continue
+		}
+		dist[id] = 0
+		heap.Push(queue, day12Item{dist: 0, state: source})
+	}
+	for queue.Len() > 0 {
+		item := heap.Pop(queue).(day12Item)
+		id := (item.state.row*size+item.state.col)*4 + item.state.port
+		if dist[id] != item.dist {
+			continue
+		}
+		if done(item.state) {
+			return item.dist, true, nil
+		}
+		next, costs, err := day12Neighbors(template, children, item.state)
+		if err != nil {
+			return 0, false, err
+		}
+		for index, state := range next {
+			nextID := (state.row*size+state.col)*4 + state.port
+			nextDist := item.dist + costs[index]
+			if nextDist < dist[nextID] {
+				dist[nextID] = nextDist
+				heap.Push(queue, day12Item{dist: nextDist, state: state})
+			}
+		}
+	}
+	return 0, false, nil
+}
+
+// day12Compose summarizes one recursive room as a four-port block: the
+// shortest distances between the center openings of its outer walls when every
+// child room is replaced by its own four-port summary.
+func day12Compose(template []string, children map[byte][4][4]int64) ([4][4]int64, error) {
+	ports := day12CenterPorts(len(template))
+	var result [4][4]int64
+	for first := range result {
+		for second := range result[first] {
+			result[first][second] = -1
+		}
+	}
+	for first, source := range ports {
+		for second, target := range ports {
+			distance, found, err := day12Search(template, children, []day12State{source}, func(state day12State) bool {
+				return state == target
+			})
+			if err != nil {
+				return result, err
+			}
+			if found {
+				result[first][second] = distance
+			}
+		}
+	}
+	return result, nil
+}
+
+// solveDay12 expands the workshop eight times and deploys every room in
+// mundane mode. Only the center opening on each outer wall stays useful: every
+// other boundary opening is a dead end, so each macro block is a four-port
+// network and the huge map never has to be built.
+func solveDay12(text string) (day12Solution, error) {
+	rooms, size, err := parseDay12Rooms(text)
+	if err != nil {
+		return day12Solution{}, err
+	}
+	current := make(map[byte][4][4]int64, len(rooms))
+	for name, room := range rooms {
+		current[name] = room.ports
+	}
+	// The initial deployment is layer one; eight expansions add layers two
+	// through nine, and mundane deployment gives the final layer ten.
+	for level := 2; level < day12Levels; level++ {
+		next := make(map[byte][4][4]int64, len(rooms))
+		for name, room := range rooms {
+			summary, err := day12Compose(room.template, current)
+			if err != nil {
+				return day12Solution{}, err
+			}
+			next[name] = summary
+		}
+		current = next
+	}
+	template := rooms['T'].template
+	sources := make([]day12State, 0, size)
+	for row := 0; row < size; row++ {
+		sources = append(sources, day12State{row: row, col: 0, port: 3})
+	}
+	distance, found, err := day12Search(template, current, sources, func(state day12State) bool {
+		return state.port == 1 && state.col == size-1
+	})
+	if err != nil {
+		return day12Solution{}, err
+	}
+	if !found {
+		return day12Solution{}, errors.New("day 12 workshop has no left-to-right path")
+	}
+	return day12Solution{PartOne: distance, PartTwo: "0"}, nil
+}
+
 func readInputCache(cachePath string, now time.Time, ttl time.Duration) (string, bool) {
 	if cachePath == "" {
 		return "", false
@@ -3949,13 +4321,13 @@ func openCodeEnvFrom(lookupEnv func(string) string) bool {
 }
 
 func dayHasSolver(day int) bool {
-	return day >= 1 && day <= 11
+	return day >= 1 && day <= 12
 }
 
 func printSubmitUsage() {
 	fmt.Println("usage: aoc submit <n> [--refresh]")
 	fmt.Println("Solves Advent of Code 2026 day <n> (1-25) from the cached puzzle and input and submits each part.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 have solvers.")
 	fmt.Println("Set AOC_SESSION, or point AOC_SESSION_FILE at an owner-only file (mode 0600).")
 }
 
@@ -3979,7 +4351,7 @@ func runSubmit(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 have solvers")
 		os.Exit(2)
 	}
 
@@ -4135,6 +4507,16 @@ func solveDayAnswers(day int, input string) ([]dayAnswer, error) {
 			answers = append(answers, dayAnswer{Level: 2, Value: strconv.FormatInt(solution.PartTwo, 10)})
 		}
 		return answers, nil
+	case 12:
+		solution, err := solveDay12(input)
+		if err != nil {
+			return nil, err
+		}
+		answers := []dayAnswer{{Level: 1, Value: strconv.FormatInt(solution.PartOne, 10)}}
+		if solution.PartTwo != "" {
+			answers = append(answers, dayAnswer{Level: 2, Value: solution.PartTwo})
+		}
+		return answers, nil
 	default:
 		return nil, errors.New("no solver for this day")
 	}
@@ -4164,8 +4546,15 @@ func classifySubmitResponse(body []byte) submitStatus {
 	case strings.Contains(text, "already solved") ||
 		strings.Contains(text, "already complet") ||
 		strings.Contains(text, "already got the right answer") ||
-		strings.Contains(text, "solving the right level"):
+		strings.Contains(text, "solving the right level") ||
+		strings.Contains(text, "already delivered"):
 		return submitAlreadySolved
+	case strings.Contains(text, "both parts of this puzzle are complete") ||
+		strings.Contains(text, "deliver the supplies again") ||
+		strings.Contains(text, "supplies have been delivered") ||
+		strings.Contains(text, "you have completed advent of code") ||
+		strings.Contains(text, "finished every puzzle in advent of code"):
+		return submitCorrect
 	case strings.Contains(text, "too recently") ||
 		strings.Contains(text, "too soon") ||
 		strings.Contains(text, "have to wait") ||
@@ -4641,7 +5030,7 @@ func writeRaceState(statePath string, state raceState) error {
 func printRaceUsage() {
 	fmt.Println("usage: aoc race <n> [--refresh]")
 	fmt.Println("Fast-tracks Advent of Code 2026 day <n> (1-25): the first run submits part one and prints done, later runs submit part two.")
-	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers.")
+	fmt.Println("Runs only inside an OpenCode environment; days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 have solvers.")
 	fmt.Println("Race progress is kept in an owner-only per-day state file; no cookie, response body or path is printed.")
 }
 
@@ -4665,7 +5054,7 @@ func runRace(args []string) {
 		os.Exit(1)
 	}
 	if !dayHasSolver(day) {
-		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
+		fmt.Fprintln(os.Stderr, "only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 have solvers")
 		os.Exit(2)
 	}
 
@@ -4702,7 +5091,7 @@ func runRaceOnce(ctx context.Context, opts raceOptions, out io.Writer) error {
 		return fmt.Errorf("day must be a whole number from 1 to %d", aocDayCount)
 	}
 	if !dayHasSolver(opts.Day) {
-		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 and 11 have solvers")
+		return errors.New("only days 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 and 12 have solvers")
 	}
 	if strings.TrimSpace(opts.StatePath) == "" {
 		return errors.New("race state path is empty")
