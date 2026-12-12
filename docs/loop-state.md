@@ -7,9 +7,9 @@
 
 ## Active
 
-- Status: done
+- Status: idle
 - Last task: Added aoc solve 12 and raced both parts
-- Commit: pending (Day 12 solver and race)
+- Commit: bbae337 (Day 12 solver and race)
 
 ## Goal
 
